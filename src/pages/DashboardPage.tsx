@@ -11,7 +11,7 @@ import { kpiResults } from '../data/kpis'
 import { isReferralOverdue, leaveWithoutCover, visibleSupport } from '../data/support'
 import { coveredGroups } from '../data/logic'
 import { AttendanceValue, StageBadge } from '../components/Risk'
-import { NO_ACTION_DAYS, RISK_THRESHOLD, riskRows } from '../data/risk'
+import { NO_ACTION_DAYS, riskRows } from '../data/risk'
 import { openPeriods, progress, visibleNonSubmissions } from '../data/submissions'
 import { LSA_DUE_SOON_DAYS, lsaStatus, visibleLsas } from '../data/lsa'
 import { canDecide, weekdayOf } from '../data/leave'
@@ -126,7 +126,7 @@ function KpiStrip({ me }: { me: User }) {
   return (
     <Card title="KPIs, last 2 weeks" className="mb-5" actions={<Link to="/kpis" data-tour="open-kpis" className="text-sm text-brand-600 hover:underline">KPI dashboard</Link>}>
       <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-3 lg:grid-cols-6">
-        {results.map((r) => (
+        {results.filter((r) => r.def.compare).slice(0, 6).map((r) => (
           <div key={r.def.id} className="flex flex-col justify-between">
             <dt className="text-sm text-slate-600">{r.def.label}</dt>
             <dd className="mt-1">
@@ -478,16 +478,16 @@ function AtRiskCard({ me }: { me: User }) {
   const top = [...atRisk].sort((a, b) => Number(b.noRecentAction) - Number(a.noRecentAction) || (a.att.current ?? 0) - (b.att.current ?? 0)).slice(0, 6)
   return (
     <Card
-      title={`At-risk students: ${atRisk.length} below ${RISK_THRESHOLD}%`}
+      title={`At-risk students: ${atRisk.length}`}
       className="lg:col-span-2"
       actions={<Link to="/at-risk" className="text-sm text-brand-600 hover:underline">All at-risk students</Link>}
     >
       <p className="mb-3 text-sm text-slate-600">
-        <span className="font-medium text-amber-700">{newly} newly at risk</span> this week,{' '}
+        <span className="font-medium text-amber-700">{newly} newly at or below 65%</span> this week,{' '}
         <span className={cx(stale > 0 && 'font-medium text-rose-600')}>{stale} with no action in {NO_ACTION_DAYS} days</span>
       </p>
       {top.length === 0 ? (
-        <Empty>None of your students are below {RISK_THRESHOLD}%. ✓</Empty>
+        <Empty>None of your students have a risk factor. ✓</Empty>
       ) : (
         <ul className="divide-y divide-slate-100">
           {top.map((r) => (
@@ -513,7 +513,7 @@ function TeamAtRiskCard({ me }: { me: User }) {
   const activeByCampus = new Map<string, number>()
   for (const s of db.students) if (s.status === 'active') activeByCampus.set(campusOf.get(s.groupId) ?? '', (activeByCampus.get(campusOf.get(s.groupId) ?? '') ?? 0) + 1)
   return (
-    <Card title={`At-risk students: ${atRisk.length} below ${RISK_THRESHOLD}%`} actions={<Link to="/at-risk" className="text-sm text-brand-600 hover:underline">All at-risk students</Link>}>
+    <Card title={`At-risk students: ${atRisk.length}`} actions={<Link to="/at-risk" className="text-sm text-brand-600 hover:underline">All at-risk students</Link>}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-slate-500">

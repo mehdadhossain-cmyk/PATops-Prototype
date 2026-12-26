@@ -15,18 +15,18 @@ export function StudentReportPage() {
   const s = visibleStudents(db, me).find((x) => x.id === id)
   if (!s) return <Empty>Student not found or not visible to you.</Empty>
   const g = db.groups.find((x) => x.id === s.groupId)
-  const snap = studentSnapshot(db, s.id)
-  const factors = studentFactors(db, s.id)
+  const snap = studentSnapshot(db, s.id, me)
+  const factors = studentFactors(db, s.id, undefined, me)
   const details: [string, string][] = [
     ['EBS person code', s.ebsPersonCode], ['Uni student ID', s.uniStudentId], ['Phone', s.phone], ['Uni email', s.uniEmail], ['Personal email', s.personalEmail],
     ['Course', g ? courseName(db, g.courseId) : ''], ['Intake', g ? `${intakeLabel(db, g.intakeId)}, ${snap.entry.toLowerCase()}` : ''], ['Campus', g ? campusName(db, g.campusId) : ''], ['Group', g?.code ?? ''], ['PAT', g?.patId ? userName(db, g.patId) : 'No PAT'],
-    ['Overall attendance', snap.attendance === null ? 'No data' : `${snap.attendance}%`], ['Weeks absent in a row', String(snap.weeksAbsent)], ['Risk', snap.risk.label], ['Missed submissions', String(snap.missedSubmissions)],
+    ['Overall attendance', snap.attendance === null ? 'No data' : `${snap.attendance}%`], ['Weeks absent in a row', String(snap.weeksAbsent)], ['Risk', snap.risk.label], ['Attendance stage', snap.attendanceStage], ['Missed submissions', String(snap.missedSubmissions)],
     ['LSA', snap.lsa], ['Wellbeing', snap.wellbeing], ['Student Finance', snap.finance], ['Retention result', snap.result],
   ]
   const exportExcel = () => downloadExcel(`student-record-${s.ebsPersonCode}.xlsx`, [
     { name: 'Student', columns: ['Detail', 'Value'], rows: [['Name', studentName(s)], ...details] },
     { name: 'Risk factors', columns: ['Risk factor', 'Since', 'Detail'], rows: factors.map((f) => [f.factor.label, f.since, f.detail]) },
-    { name: 'Record', columns: ['Date', 'Type', 'What happened', 'Detail', 'Recorded by'], rows: fullTimeline(db, s.id).map((i) => [i.at.length > 10 ? fmtDateTime(i.at) : fmtDate(i.at), TIMELINE_LABEL[i.kind], i.title, i.detail, i.by ? userName(db, i.by) : '']) },
+    { name: 'Record', columns: ['Date', 'Type', 'What happened', 'Detail', 'Recorded by'], rows: fullTimeline(db, s.id, me).map((i) => [i.at.length > 10 ? fmtDateTime(i.at) : fmtDate(i.at), TIMELINE_LABEL[i.kind], i.title, i.detail, i.by ? userName(db, i.by) : '']) },
   ])
   return (
     <div className="mx-auto max-w-4xl rounded-xl border border-slate-200 bg-white p-8 print:border-0 print:p-0">

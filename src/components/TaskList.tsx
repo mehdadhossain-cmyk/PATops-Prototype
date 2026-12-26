@@ -10,7 +10,7 @@ import { Badge, cx } from './ui'
 const sourceTone: Record<TaskSource, 'slate' | 'blue' | 'green' | 'amber' | 'red' | 'purple'> = {
   absence: 'red',
   support: 'blue',
-  training: 'purple', profile: 'purple', call_log: 'blue', wellbeing: 'green', at_risk: 'red', non_submission: 'amber', lsa: 'blue', leave: 'slate', assigned: 'purple', probation: 'red', team: 'slate',
+  training: 'purple', profile: 'purple', call_log: 'blue', wellbeing: 'green', at_risk: 'red', non_submission: 'amber', lsa: 'blue', leave: 'slate', assigned: 'purple', probation: 'red', team: 'slate', weekly: 'amber', escalation: 'red',
 }
 
 const bucketStyle: Record<Bucket, string> = {

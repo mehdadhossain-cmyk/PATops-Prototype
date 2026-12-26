@@ -9,7 +9,9 @@ import { REFERRAL_DEPARTMENTS } from './types'
 import { isBreak, isWorkingDay, localDate, nextWorkingDay, plusDays, weekday, weekStart } from './dates'
 
 type NewKeys = 'registers' | 'calendar' | 'tempCovers' | 'riskFactors' | 'riskFlags' | 'supportRecords' | 'sfeCases' | 'retentionResults' | 'kpiTargets' | 'trainingSessions'
-export type BeforeEbs = Omit<DbState, NewKeys>
+type WeeklyKeys = 'escalations' | 'weeklyReports' | 'stageCases' | 'absenceRequests' | 'studentChecks'
+export type BeforeEbs = Omit<DbState, NewKeys | WeeklyKeys>
+export type BeforeWeekly = Omit<DbState, WeeklyKeys>
 
 function rng(seed: number) {
   let s = seed
@@ -22,7 +24,7 @@ function rng(seed: number) {
 /** The PAT used in the guided journeys. */
 export const DEMO_PAT = 'Sofia Rahman'
 
-/** Named in the PAT team's requests so far. The full KPI 10a list is still to be confirmed. */
+/** The first example list. Version 14 replaces it with the 13 official factors. */
 export const seedRiskFactors: RiskFactor[] = [
   { id: 'attendance', label: 'Attendance below 65%', description: 'From the weekly attendance figures', source: 'automatic', active: true },
   { id: 'weeks_absent', label: 'Absent two or more weeks in a row', description: 'From the daily registers', source: 'automatic', active: true },
@@ -42,7 +44,7 @@ const bankHolidays = [
 
 const WEEKS = 6
 
-export function addEbsSeed(d: BeforeEbs): DbState {
+export function addEbsSeed(d: BeforeEbs): BeforeWeekly {
   const rand = rng(68012)
   const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)]
   const now = new Date()
@@ -274,11 +276,8 @@ export function addEbsSeed(d: BeforeEbs): DbState {
     })
   }
 
-  const target = (kpiId: KpiTarget['kpiId'], value: number, daysAgo: number): KpiTarget => ({ id: `kt-${kpiId}-${daysAgo}`, kpiId, target: value, from: plusDays(today, -daysAgo), setBy: 'u-manager', example: true })
-  const kpiTargets = [
-    target('attendance', 75, 180), target('attendance', 80, 45), target('groups_on_target', 60, 180), target('contacted_on_time', 85, 180), target('contacted_on_time', 90, 45),
-    target('withdrawals', 20, 180), target('referrals_on_time', 80, 180), target('retained', 60, 180),
-  ]
+  // The official KPI targets are added in version 14.
+  const kpiTargets: KpiTarget[] = []
 
   // Training sessions.
   const pats = users.filter((u) => u.role === 'pat' && u.status === 'active').map((u) => u.id)

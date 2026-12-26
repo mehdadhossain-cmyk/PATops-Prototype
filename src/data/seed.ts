@@ -22,8 +22,10 @@ import { buildTasksSeed } from './seedTasks'
 import { buildAllocationSeed } from './seedAllocation'
 import { buildProbationSeed } from './probation'
 import { addEbsSeed, type BeforeEbs } from './seedEbs'
+import { addPolicySeed } from './seedPolicy'
+import { addWeeklySeed } from './seedWeekly'
 
-export const DB_VERSION = 12
+export const DB_VERSION = 14
 
 const day = 24 * 60 * 60 * 1000
 const daysAgo = (n: number) => new Date(Date.now() - n * day).toISOString()
@@ -162,7 +164,7 @@ Team structure: PAT Manager → PAT Admins (all campuses) → PAT Leads (one per
 Your core responsibilities:
 • Support every student in your groups and log every contact in your call log.
 • Share announcements with your groups.
-• Identify and support at-risk students (attendance below 65%).
+• Identify and support at-risk students (attendance at or below 65%).
 • Support students on a wellbeing plan with bi-weekly recorded meetings.
 • Follow up non-submissions and sign Learning Support Agreements (LSAs).`,
     resourceUrl: '',
@@ -228,8 +230,8 @@ PATops tracks which of your students are on a wellbeing plan and whether each fo
   {
     id: 'm-attendance',
     title: 'Attendance and at-risk students',
-    description: 'How attendance is tracked weekly and what to do when a student falls below 65%.',
-    content: `Attendance is updated every week. Any student with attendance below 65% is an at-risk student.
+    description: 'How attendance is tracked weekly and what to do when a student falls to 65% or lower.',
+    content: `Attendance is updated every week. Any student with attendance at or below 65% is an at-risk student.
 
 For each at-risk student, contact them, understand the barriers, and log a comment in their risk record. PAT Admins working on retention also log their actions in the same record.
 
@@ -242,7 +244,7 @@ This history is used when deciding whether a student continues or is withdrawn, 
     dueDays: 7,
     archived: false,
     quiz: [
-      q('q1', 'Below what attendance is a student considered at risk?', ['50%', '65%', '75%', '80%'], 1),
+      q('q1', 'At or below what attendance is a student considered at risk?', ['50%', '65%', '75%', '80%'], 1),
       q('q2', 'Who adds comments to an at-risk student record?', ['Only the PAT', 'Only admins', 'Both the PAT and the admins working on retention', 'The university'], 2),
     ],
   },
@@ -352,7 +354,7 @@ export function buildSeed(): DbState {
     trainingProgress: buildProgress(users),
     audit: [],
   }
-  return addEbsSeed(base)
+  return addPolicySeed(addWeeklySeed(addEbsSeed(base)))
 }
 
 /**

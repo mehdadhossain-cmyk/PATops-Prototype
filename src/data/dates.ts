@@ -41,3 +41,26 @@ export function nextWorkingDay(date: string, cal: CollegeCalendar): string {
 export const isBreak = (date: string, cal: CollegeCalendar): boolean => cal.breaks.some((b) => date >= b.from && date <= b.to)
 
 export const isCoverActive = (c: TempCover, today = localDate()): boolean => !c.endedAt && c.fromDate <= today && today <= c.toDate
+
+export function addWorkingDays(date: string, n: number, cal: CollegeCalendar): string {
+  let d = date
+  for (let i = 0; i < n; i++) d = nextWorkingDay(d, cal)
+  return d
+}
+
+/** Working days from one date to another, both included. */
+export function workingDaysBetween(from: string, to: string, cal: CollegeCalendar): number {
+  let n = 0
+  for (let d = from; d <= to && n < 400; d = plusDays(d, 1)) if (isWorkingDay(d, cal)) n++
+  return n
+}
+
+/** The same weekday n teaching weeks later. Weeks in a break are not counted. */
+export function plusTeachingWeeks(date: string, n: number, cal: CollegeCalendar): string {
+  let d = date
+  for (let left = n, i = 0; left > 0 && i < 60; i++) {
+    d = plusDays(d, 7)
+    if (!isBreak(d, cal)) left--
+  }
+  return d
+}

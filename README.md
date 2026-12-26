@@ -41,7 +41,7 @@ The sign-in screen lets you pick any seeded user to see the app from their point
 | 2 | **Intakes, partner universities, groups & student records** (admin import) | ✅ Done |
 | 3 | **Call / communication log** (replaces the call-log Excel) | ✅ Done |
 | 4 | **Wellbeing plans**: bi-weekly meeting & "logged in wellbeing app" tracking | ✅ Done |
-| 5 | **Weekly attendance import & at-risk students** (<65%) with PAT + admin comment history | ✅ Done |
+| 5 | **Weekly attendance import & at-risk students** (65% or lower) with PAT + admin comment history | ✅ Done |
 | 6 | **Non-submission tracking** per submission period | ✅ Done |
 | 7 | **LSA tracking** (matches the PAT LSA records sheet) | ✅ Done |
 | 8 | **Leave requests**: dates → cover PATs accept → Lead → Manager | ✅ Done |
@@ -50,6 +50,8 @@ The sign-in screen lets you pick any seeded user to see the app from their point
 | 11 | **PAT allocation**: sheet import, drag-and-drop board with live rule checks, auto-allocate, drafts and publish | ✅ Done |
 | 12 | **Feedback round 1**: roles & admin access, PAT levels, probation, manager notes, group CRUD, task edits, multi-channel call log | ✅ Done |
 | 13 | **PAT team requirements**: absence contact list, support and referrals, temporary cover, KPI dashboard, training sign-off, full student record, guided journeys | ✅ Done |
+| 14 | **Weekly check**: escalations with a decision, saved weekly reports, sign-off by each PAT Lead, targets for each lead | ✅ Done |
+| 15 | **August 2026 PAT KPIs and attendance policy**: 13 high-risk factors, confidential tracker, official KPI targets, attendance stages, authorised absence, checks and tutorials | ✅ Done |
 
 ## Step 1: what you can test
 
@@ -140,21 +142,21 @@ The wellbeing process: **form sent → form returned → wellbeing team decision
 **PAT Admin / Manager: Attendance upload**
 - Choose the week ending date, then upload the weekly report as a CSV or paste it from Excel. Only an identifier (EBS person code or uni student ID) and the overall attendance % are needed; other columns are ignored. 72, 72% and 0.72 all work.
 - The preview flags:
-  - students who **fall below 65%** or come **back above 65%** compared with the previous week;
-  - large changes, and first reports that start below 65%;
+  - students who **fall to 65% or lower** or come **back above 65%** compared with the previous week;
+  - large changes, and first reports that start at or below 65%;
   - unknown students and duplicate rows;
   - how many active students are missing from the file.
 - Re-uploading a week replaces that week's figures. **Load example data** builds a realistic report for this week.
-- Upload history shows each week, how many students it covered, and how many were below 65%.
+- Upload history shows each week, how many students it covered, and how many were at or below 65%.
 
 **Everyone: At-risk students** (PATs see their own students, Leads their campus)
-- Every active student below 65% is listed with:
+- Every active student with a high-risk factor is listed with:
   - current attendance and the change since last week;
-  - a 10-week trend line and the number of consecutive weeks below 65%;
+  - a 10-week trend line and the number of consecutive weeks at or below 65%;
   - their retention stage and last action.
 
   Filters: newly at risk, no action in 14 days, campus, intake, stage. The list can be exported to CSV.
-- **Back above 65%** lists students who recovered but whose retention case is still open, so an admin can confirm and resolve it.
+- **Recovered** lists students who no longer have a risk factor but whose retention case is still open, so an admin can confirm and resolve it.
 
 **Student page: Attendance and retention**
 - A weekly attendance chart (by teaching week of the student's intake) with the 65% line, hover details and a table view.
@@ -222,7 +224,7 @@ Every step is recorded in the activity history of the PAT and their covers.
 - **New joiners:** profile setup and training modules, by their due dates.
 - **Call log:** follow-ups you set, and students not reached in 30 days.
 - **Wellbeing:** forms to chase, meetings due or missed, and meetings to log.
-- **At risk:** students newly below 65%, and at-risk students with no action in 14 days.
+- **At risk:** students newly at or below 65%, and at-risk students with no action in 14 days.
 - **Non-submissions:** students not yet contacted, due by the period's follow-up date.
 - **LSAs:** follow-ups due or overdue.
 - **Leave and cover:** cover requests to answer, declined covers to replace, and leave to approve (Leads and the Manager).
@@ -362,13 +364,22 @@ Open **Guided journeys** from the sign-in page or the header. Each one signs in 
 | Contact an absent student on time | PAT | The daily contact list, and how a saved contact completes it |
 | Arrange cover when a PAT is away | PAT Lead, then the covering PAT | Late contacts, leave without cover, access for set dates |
 | Help a student at risk | PAT Admin | Risk factors with dates, referral, PAT Admin comment, retention result |
-| Check KPIs and change a target | PAT Manager | Results against targets, campuses side by side, target history |
+| Check KPIs and change a target | PAT Manager | Results against the official targets, PAT Leads side by side, target history |
 | Sign off a training session | PAT Admin, then PAT | Attendance, sign-off, reminders |
+| Escalate a concern and sign off the week | PAT, PAT Lead, then PAT Manager | Escalation and decision, weekly sign-off, saved reports, targets for each lead |
+| Follow the three attendance stages | PAT Admin, then PAT Manager | Stage 1, the letter, authorised absence, approving a referral |
 
 Rules used:
 
 - Contact is due the same day or by the end of the next working day (Monday to Friday, not bank holidays). Authorised absence and cancelled classes do not count. Registers nobody has marked are listed separately.
-- A student is at risk when term attendance is below 65%, they are absent two or more weeks in a row, or staff have recorded an open risk factor.
-- KPI targets and the risk factor list are **examples** until management confirms them.
+- Any one of the 13 high-risk factors in KPI 10a puts a student on the at-risk list. Attendance of exactly 65% counts. Factors 1, 2, 4, 5 and a late support plan follow-up are found by the system. Staff record the others with evidence, an action, a person responsible and a review date, and must say how a factor was resolved to clear it.
+- Factors 10 to 12 are confidential. Without the Confidential tracker permission, staff see only that a confidential concern exists.
+- Attendance stages follow the attendance policy: a letter within 1 working day, a meeting within 5, and the next stage only after 2 teaching weeks. A withdrawal referral needs three letters, three contact attempts and a Stage 3 review.
+- A PAT can approve an absence of up to 5 teaching days, the Attendance and Engagement Team Lead a longer one, and the Head of Academic Services anything above 3 teaching weeks in a year. In the demo, PAT Admins with attendance access act for the Team Lead, and the PAT Manager for the Head of Academic Services.
+- Semesters in the demo are 26 weeks from the intake start date. EBS has the real dates.
+- When a week ends (Monday to Sunday), a report is saved for each campus. Its figures are stored as numbers, so a contact entered later does not change them. Weeks with no teaching are skipped. The demo has no server, so a report is saved the first time the app is opened after the week ends.
+- Only the campus's PAT Lead can sign a week, after ticking every PAT. It is due on the Tuesday. The PAT Manager can sign if a campus has no lead. A late sign-off appears in the tasks of the PAT Manager and PAT Admins.
+- A PAT Lead is measured through the PATs on their campus. Their own target is used if one is set, otherwise the general target.
+- KPI targets are the ones in the PAT KPIs (version 2.1). Management can change them, and earlier targets are kept. Grades, pass rates and submission rates are not PAT KPIs.
 
 Not in the demo: file attachments, automatic email reports, a live link to EBS and real sign-in.

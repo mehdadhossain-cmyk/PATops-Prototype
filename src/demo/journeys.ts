@@ -5,6 +5,8 @@ import { isCoverActive, localDate } from '../data/dates'
 import { can } from '../data/logic'
 import { riskRows } from '../data/risk'
 import { DEMO_PAT } from '../data/seedEbs'
+import { canSignWeek, visibleReports } from '../data/weekly'
+import { openCase, readyForStage1 } from '../data/stages'
 import { canSignOff } from '../data/sessions'
 import { latestResult, leaveWithoutCover } from '../data/support'
 import { fullTimeline } from '../data/timeline'
@@ -27,6 +29,11 @@ export interface Cast {
   riskStudent: string
   recoveredStudent: string
   session: string
+  escalateStudent: string
+  weekReport: string
+  /** A student who is due to start Stage 1, and one whose referral waits for approval. */
+  stageStudent: string
+  referralStudent: string
 }
 
 export interface Step {
@@ -83,6 +90,10 @@ export function castFor(db: DbState): Cast | null {
     startedAt: new Date().toISOString(), pat: pat.id, lead: lead.id, admin: admin.id, manager: manager.id, richStudent, absentStudent,
     awayPat: gap?.leave.requesterId ?? '', coverGroup: group?.id ?? '', coverFrom: from, coverTo: gap?.leave.endDate ?? today, coverPat: cover?.id ?? '',
     riskStudent: risk[0]?.student.id ?? '', recoveredStudent: recovering.find((r) => !latestResult(db, r.student.id))?.student.id ?? '',
+    escalateStudent: riskRows(db, pat).atRisk.find((r) => r.student.id !== richStudent && r.student.id !== absentStudent && r.student.id !== risk[0]?.student.id && !db.escalations.some((e) => e.studentId === r.student.id))?.student.id ?? '',
+    weekReport: visibleReports(db, lead).find((r) => canSignWeek(db, r, lead))?.id ?? '',
+    stageStudent: readyForStage1(db, admin).find((r) => r.student.id !== risk[0]?.student.id && r.trigger.startsWith('Absent'))?.student.id ?? readyForStage1(db, admin)[0]?.student.id ?? '',
+    referralStudent: db.stageCases.find((c) => !c.closedOn && c.recommendation?.value === 'withdrawal' && !c.approval)?.studentId ?? '',
     session: db.trainingSessions.find((s) => canSignOff(s, pat.id))?.id ?? '',
   }
 }
@@ -92,7 +103,7 @@ export const JOURNEYS: Journey[] = [
     id: 'student', title: 'See everything about one student', who: 'PAT', summary: 'Attendance, contacts, support and results on one page, then one full report.',
     steps: [
       { as: 'pat', path: () => '/students', target: 'student-filters', title: 'Find the student', text: (c, db) => `A PAT sees only their own students. Search by name, ID, email or phone, or filter by intake and new or returning. We will open ${nameOf(db, c.richStudent)}.` },
-      { as: 'pat', path: (c) => `/students/${c.richStudent}`, target: 'snapshot', title: 'The main facts first', text: () => 'Risk, attendance, weeks absent, last contact, missed work, wellbeing, LSA and Student Finance. Anything that needs action is red.' },
+      { as: 'pat', path: (c) => `/students/${c.richStudent}`, target: 'snapshot', title: 'The main facts first', text: () => 'Risk, attendance, weeks absent, last contact, missed work, attendance stage, support plans and Student Finance. Anything that needs action is red.' },
       { as: 'pat', path: (c) => `/students/${c.richStudent}?tab=support`, target: 'student-tabs', title: 'Support in one place', text: () => 'Support offered, referrals, Student Finance, missed submissions, LSA and wellbeing are together, so nobody has to open other files.' },
       { as: 'pat', path: (c) => `/students/${c.richStudent}?tab=record`, target: 'student-tabs', title: 'Everything by date', text: () => 'Every contact, absence, referral and result in one list, with who recorded it.' },
       { as: 'pat', path: (c) => `/students/${c.richStudent}/report`, target: 'report-actions', title: 'One full report', text: () => 'The whole record can be saved as a PDF or exported to Excel.' },
@@ -127,7 +138,7 @@ export const JOURNEYS: Journey[] = [
   {
     id: 'risk', title: 'Help a student at risk', who: 'PAT Admin', summary: 'Review the reasons, refer the student, add a comment, and record when a student is retained.',
     steps: [
-      { as: 'admin', path: () => '/at-risk', target: 'risk-table', title: 'The list builds itself', text: () => 'Students are added when attendance is under 65% or they miss two weeks in a row. Each reason shows when it started.' },
+      { as: 'admin', path: () => '/at-risk', target: 'risk-table', title: 'The list builds itself', text: () => 'Any one of the 13 high-risk factors adds a student. Low attendance, two weeks absent and missed assessments are found by the system, and each one shows when it started.' },
       {
         as: 'admin', path: (c) => `/students/${c.riskStudent}?tab=support`, target: 'refer', title: 'Refer the student', text: (c, db) => `${nameOf(db, c.riskStudent)} has several risk factors. Press Refer to a department, add the person responsible, a date and the reason, then save.`,
         done: (db, c) => db.supportRecords.some((r) => r.studentId === c.riskStudent && r.type === 'referral' && r.createdAt >= c.startedAt),
@@ -147,10 +158,10 @@ export const JOURNEYS: Journey[] = [
     id: 'kpi', title: 'Check KPIs and change a target', who: 'PAT Manager', summary: 'Results against targets for every campus, with the numbers behind them.',
     steps: [
       { as: 'manager', path: () => '/', target: 'open-kpis', title: 'Management view', text: () => 'The manager sees every campus on the first screen.' },
-      { as: 'manager', path: () => '/kpis', target: 'kpi-cards', title: 'Result, target and change', text: () => 'Each KPI shows the result, the target and whether it went up or down. The targets are examples until they are confirmed.' },
-      { as: 'manager', path: () => '/kpis', target: 'kpi-compare', title: 'Compare campuses', text: () => 'All campuses side by side. Choose a campus or a PAT at the top to look closer.' },
+      { as: 'manager', path: () => '/kpis', target: 'kpi-cards', title: 'Result, target and change', text: () => 'Continuation and attendance are the two main KPIs. Below them are the things PATs do to get there. The targets are the ones in the August 2026 PAT KPIs.' },
+      { as: 'manager', path: () => '/kpis', target: 'kpi-compare', title: 'Compare PAT Leads', text: () => 'Every lead side by side, measured through their PATs. Choose a campus or a PAT at the top to look closer.' },
       {
-        as: 'manager', path: () => '/kpis', target: 'edit-target-contacted_on_time', title: 'Change a target', text: () => 'Press Change, enter a new target and save. Earlier targets are kept with their dates.',
+        as: 'manager', path: () => '/kpis', target: 'edit-target-contacted_on_time', title: 'Change a target', text: () => 'If the policy changes, press Change, enter a new target and save. Earlier targets are kept with their dates.',
         done: (db, c) => db.audit.some((e) => e.type === 'kpi.target' && e.at >= c.startedAt),
       },
       { as: 'manager', path: () => '/absent', target: 'daily-list', title: 'Look behind the number', text: () => 'The manager can go from a KPI to the daily list, and see which PAT and which students are behind it.' },
@@ -166,6 +177,44 @@ export const JOURNEYS: Journey[] = [
         done: (db, c) => !!db.trainingSessions.find((s) => s.id === c.session)?.signOffs.some((x) => x.userId === c.pat),
       },
       { as: 'admin', path: (c) => `/staff/${c.pat}`, target: 'staff-sessions', title: 'On the PAT profile', text: () => 'Training is on the PAT profile, with their groups, working days, lead and contact details.' },
+    ],
+  },
+  {
+    id: 'week', title: 'Escalate a concern and sign off the week', who: 'PAT, PAT Lead and PAT Manager', summary: 'A concern gets a decision, each lead checks their PATs every week, and the figures are saved.',
+    steps: [
+      {
+        as: 'pat', path: (c) => `/students/${c.escalateStudent}?tab=support`, target: 'escalate', title: 'Escalate a student', text: (c, db) => `Press Escalate for ${nameOf(db, c.escalateStudent)}. It goes to ${nameOf(db, c.lead)}, PAT Lead. Give the reason and save.`,
+        done: (db, c) => db.escalations.some((e) => e.studentId === c.escalateStudent && e.createdAt >= c.startedAt),
+      },
+      {
+        as: 'lead', path: (c) => `/students/${c.escalateStudent}?tab=support`, target: 'decide', title: 'The lead decides', text: () => 'The lead has it on their task list. Press Record decision, write what was decided and save. The date and name are kept.',
+        done: (db, c) => db.escalations.some((e) => e.studentId === c.escalateStudent && !!e.decidedAt && e.decidedAt >= c.startedAt),
+      },
+      {
+        as: 'lead', path: () => '/weekly', target: 'weekly-check', title: 'Check the week', text: () => 'Tick each PAT after checking their figures, add a note where needed, then press Sign off the week.',
+        done: (db, c) => !!db.weeklyReports.find((r) => r.id === c.weekReport)?.sign,
+      },
+      { as: 'manager', path: () => '/weekly', target: 'weekly-status', title: 'Who has signed', text: () => 'The manager sees which leads signed and who is late. Each saved week can be opened again, and its figures never change.' },
+      { as: 'manager', path: () => '/kpis', target: 'kpi-compare', title: 'Targets for each lead', text: () => 'Leads are measured through their PATs. Press Set targets to give a lead their own numbers.' },
+    ],
+  },
+  {
+    id: 'stages', title: 'Follow the three attendance stages', who: 'PAT Admin and PAT Manager', summary: 'Start Stage 1, send the letter, approve a referral, and decide on authorised absence.',
+    steps: [
+      { as: 'admin', path: () => '/stages', target: 'stage-stats', title: 'What needs doing', text: () => 'Who is due to start, open cases at each stage, and any step that is late.' },
+      {
+        as: 'admin', path: (c) => `/students/${c.stageStudent}?tab=risk`, target: 'stage-start', title: 'Start Stage 1', text: (c, db) => `${nameOf(db, c.stageStudent)} meets a trigger in the attendance policy. Press Start Stage 1.`,
+        done: (db, c) => !!openCase(db, c.stageStudent),
+      },
+      {
+        as: 'admin', path: (c) => `/students/${c.stageStudent}?tab=risk`, target: 'stage-next', title: 'Send the letter', text: () => 'Press the button to see what the policy letter includes. Press Letter sent when it has gone. The PAT then has 5 working days to meet the student.',
+        done: (db, c) => !!openCase(db, c.stageStudent)?.steps[0].letterSentOn,
+      },
+      { as: 'admin', path: () => '/stages?tab=absence', target: 'absence-requests', title: 'Authorised absence', text: () => 'The length of the absence decides who approves it. Approved classes stop counting as absence.' },
+      {
+        as: 'manager', path: (c) => `/students/${c.referralStudent}?tab=risk`, target: 'stage-next', title: 'Approve a referral', text: () => 'A referral needs three letters, three contact attempts and a Stage 3 review on the record. In this demo the manager approves in place of the Head of Academic Services. The university makes the final decision.',
+        done: (db, c) => !!openCase(db, c.referralStudent)?.approval,
+      },
     ],
   },
 ]

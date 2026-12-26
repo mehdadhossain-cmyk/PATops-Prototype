@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Badge, Button, Card, CopyButton, Field, Input, PageHeader, Textarea, cx } from '../components/ui'
 import { attendanceTemplate, previewAttendance } from '../data/importer'
 import { fmtDate, fmtDateTime, userName } from '../data/logic'
-import { attendanceIndex, RISK_THRESHOLD } from '../data/risk'
+import { attendanceIndex, isLowAttendance, RISK_THRESHOLD } from '../data/risk'
 import { lastFriday } from '../data/seedAttendance'
 import type { DbState } from '../data/types'
 import { useDb } from '../store/db'
@@ -21,7 +21,7 @@ export function AttendancePage() {
   const preview = useMemo(() => (text.trim() ? previewAttendance(db, text, RISK_THRESHOLD, week) : null), [db, text, week])
   const valid = preview?.rows.filter((r) => r.data) ?? []
   const skipped = preview?.rows.filter((r) => !r.data).length ?? 0
-  const newlyBelow = valid.filter((r) => r.warnings.some((w) => w.startsWith('Falls below') || w.startsWith('Below'))).length
+  const newlyBelow = valid.filter((r) => r.warnings.some((w) => w.startsWith('Falls to') || w.startsWith('At or below'))).length
   const backAbove = valid.filter((r) => r.warnings.some((w) => w.startsWith('Back above'))).length
   const activeStudents = db.students.filter((s) => s.status === 'active').length
   const alreadyUploaded = db.attendanceUploads.some((u) => u.weekEnding === week)
@@ -38,7 +38,7 @@ export function AttendancePage() {
     <div className="max-w-5xl space-y-5">
       <PageHeader
         title="Weekly attendance"
-        subtitle={`Upload each week's attendance report. Students below ${RISK_THRESHOLD}% overall are flagged as at risk for their PAT and the retention team.`}
+        subtitle={`Upload each week's attendance report. Students at or below ${RISK_THRESHOLD}% overall are flagged as at risk for their PAT and the retention team.`}
         actions={<Link to="/at-risk"><Button variant="secondary">View at-risk students</Button></Link>}
       />
 
@@ -77,7 +77,7 @@ export function AttendancePage() {
               disabled={valid.length === 0 || !week || future}
               onClick={() => {
                 importAttendance(week, valid.map((r) => r.data!), source)
-                setDone(`Imported attendance for ${valid.length} students, week ending ${fmtDate(week)}. ${newlyBelow} newly below ${RISK_THRESHOLD}%, ${backAbove} back above.`)
+                setDone(`Imported attendance for ${valid.length} students, week ending ${fmtDate(week)}. ${newlyBelow} newly at or below ${RISK_THRESHOLD}%, ${backAbove} back above.`)
                 setText('')
               }}
             >
@@ -91,7 +91,7 @@ export function AttendancePage() {
             <>
               <div className="mb-4 flex flex-wrap gap-2 text-sm">
                 <Badge tone="blue">{valid.length} students</Badge>
-                <Badge tone="red">{newlyBelow} newly below {RISK_THRESHOLD}%</Badge>
+                <Badge tone="red">{newlyBelow} newly at or below {RISK_THRESHOLD}%</Badge>
                 <Badge tone="green">{backAbove} back above {RISK_THRESHOLD}%</Badge>
                 <Badge tone={skipped ? 'red' : 'slate'}>{skipped} rows with errors (skipped)</Badge>
                 {valid.length < activeStudents && <Badge tone="amber">{activeStudents - valid.length} active students not in this file</Badge>}
@@ -109,7 +109,7 @@ export function AttendancePage() {
                         <tr key={r.rowNo} className={cx(r.errors.length > 0 && 'bg-rose-50/60')}>
                           <td className="py-1.5 pr-4 tabular-nums text-slate-500">{r.rowNo}</td>
                           <td className="py-1.5 pr-4">{r.label}</td>
-                          <td className={cx('py-1.5 pr-4 text-right tabular-nums', r.data && r.data.overall < RISK_THRESHOLD && 'font-medium text-rose-600')}>{r.data ? `${r.data.overall}%` : '—'}</td>
+                          <td className={cx('py-1.5 pr-4 text-right tabular-nums', isLowAttendance(r.data?.overall) && 'font-medium text-rose-600')}>{r.data ? `${r.data.overall}%` : '—'}</td>
                           <td className="py-1.5 pr-4 text-xs">
                             {r.errors.map((e) => <div key={e} className="text-rose-700">✕ {e}</div>)}
                             {r.warnings.map((w) => <div key={w} className={w.startsWith('Back') ? 'text-emerald-700' : 'text-amber-700'}>{w.startsWith('Back') ? '▲' : '⚠'} {w}</div>)}
@@ -129,11 +129,11 @@ export function AttendancePage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-slate-500">
-              <tr className="border-b border-slate-100"><th className="py-2 pr-4">Week ending</th><th className="py-2 pr-4 text-right">Students</th><th className="py-2 pr-4 text-right">Below {RISK_THRESHOLD}%</th><th className="py-2 pr-4">Uploaded</th><th className="py-2 pr-4">Source</th></tr>
+              <tr className="border-b border-slate-100"><th className="py-2 pr-4">Week ending</th><th className="py-2 pr-4 text-right">Students</th><th className="py-2 pr-4 text-right">At or below {RISK_THRESHOLD}%</th><th className="py-2 pr-4">Uploaded</th><th className="py-2 pr-4">Source</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {uploads.map((u) => {
-                const below = db.attendance.filter((a) => a.weekEnding === u.weekEnding && a.overall < RISK_THRESHOLD).length
+                const below = db.attendance.filter((a) => a.weekEnding === u.weekEnding && isLowAttendance(a.overall)).length
                 return (
                   <tr key={u.id}>
                     <td className="py-2 pr-4 font-medium">{fmtDate(u.weekEnding)}</td>

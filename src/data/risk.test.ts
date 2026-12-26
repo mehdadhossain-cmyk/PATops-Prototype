@@ -18,8 +18,9 @@ describe('attendanceSummary', () => {
     const db2 = withAtt([rec(s1.id, '2026-09-11', 66), rec(s1.id, '2026-09-18', 64.9)])
     expect(attendanceSummary(db2, s1.id)).toMatchObject({ atRisk: true, newlyAtRisk: true, weeksBelow: 1 })
   })
-  it('treats exactly 65% as not at risk', () => {
-    expect(attendanceSummary(withAtt([rec(s1.id, '2026-09-18', 65)]), s1.id).atRisk).toBe(false)
+  it('counts exactly 65% as at risk, and 65.1% as not', () => {
+    expect(attendanceSummary(withAtt([rec(s1.id, '2026-09-18', 65)]), s1.id).atRisk).toBe(true)
+    expect(attendanceSummary(withAtt([rec(s1.id, '2026-09-18', 65.1)]), s1.id).atRisk).toBe(false)
   })
 })
 
@@ -57,7 +58,7 @@ describe('attendance import', () => {
     const db = withAtt([rec(s1.id, '2026-09-18', 70), rec(s2.id, '2026-09-18', 60)])
     const csv = `EBS Person Code,Attendance %\n${s1.ebsPersonCode},62%\n${s2.ebsPersonCode},66%\n0000,50%`
     const [a, b, c] = previewAttendance(db, csv, 65, '2026-09-25').rows
-    expect(a.warnings.join()).toMatch(/Falls below 65%/)
+    expect(a.warnings.join()).toMatch(/Falls to 65% or below/)
     expect(b.warnings.join()).toMatch(/Back above 65%/)
     expect(c.errors.join()).toMatch(/not found/)
   })
@@ -65,7 +66,7 @@ describe('attendance import', () => {
     const db = withAtt([rec(s1.id, '2026-09-18', 70), rec(s1.id, '2026-09-25', 62)])
     const [a] = previewAttendance(db, `EBS Person Code,Attendance %\n${s1.ebsPersonCode},60`, 65, '2026-09-25').rows
     expect(a.action).toBe('update')
-    expect(a.warnings.join()).toMatch(/Falls below 65% \(was 70%\)/)
+    expect(a.warnings.join()).toMatch(/Falls to 65% or below \(was 70%\)/)
   })
 })
 

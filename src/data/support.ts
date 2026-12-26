@@ -1,10 +1,22 @@
 // Support, referrals, student finance follow-up, retention results and leave without cover.
-import type { DbState, LeaveRequest, RetentionResult, SfeCase, SupportRecord, User } from './types'
+import type { DbState, Escalation, LeaveRequest, RetentionResult, SfeCase, SupportRecord, User } from './types'
 import { isCoverActive, localDate, plusDays } from './dates'
-import { visibleStudents } from './logic'
+import { seesAllCampuses, visibleStudents } from './logic'
 import { sessionsToCover } from './leave'
 
 export const isReferralOverdue = (r: SupportRecord, today = localDate()) => r.type === 'referral' && !r.completedOn && !!r.dueDate && r.dueDate < today
+
+export const isEscalationOpen = (e: Escalation) => !e.decidedAt
+export const isDecisionOverdue = (e: Escalation, today = localDate()) => isEscalationOpen(e) && e.decisionDue < today
+export const recipientLabel = (db: Pick<DbState, 'users'>, e: Escalation) => (e.recipientId ? (db.users.find((u) => u.id === e.recipientId)?.name ?? 'Unknown') : e.recipientName)
+
+/** The person it was sent to, or anyone senior to a PAT Lead. For a department outside the team, whoever escalated it can enter the reply. */
+export const canDecide = (e: Escalation, me: User) => isEscalationOpen(e) && (e.recipientId === me.id || seesAllCampuses(me.role) || (!e.recipientId && e.createdBy === me.id))
+
+export function visibleEscalations(db: DbState, viewer: User): Escalation[] {
+  const ids = new Set(visibleStudents(db, viewer).map((s) => s.id))
+  return db.escalations.filter((e) => ids.has(e.studentId)).sort((a, b) => Number(isEscalationOpen(b)) - Number(isEscalationOpen(a)) || b.escalatedOn.localeCompare(a.escalatedOn))
+}
 
 export function visibleSupport(db: DbState, viewer: User): SupportRecord[] {
   const ids = new Set(visibleStudents(db, viewer).map((s) => s.id))

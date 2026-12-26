@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { channelsLabel, fmtDate, fmtDateTime, userName } from '../data/logic'
-import { attendanceSummary, canDecideRetention, retentionStage, RISK_THRESHOLD } from '../data/risk'
+import { attendanceSummary, canDecideRetention, isLowAttendance, retentionStage, RISK_THRESHOLD } from '../data/risk'
 import { OUTCOME_LABEL, REASON_LABEL, ROLE_LABEL, STAGE_LABEL, type RetentionStage } from '../data/types'
 import { useDb } from '../store/db'
 import { AttendanceChart } from './AttendanceChart'
@@ -25,7 +25,7 @@ export function AttendanceValue({ value, change }: { value: number | null; chang
   if (value === null) return <span className="text-slate-400">—</span>
   return (
     <span className="whitespace-nowrap tabular-nums">
-      <span className={cx('font-medium', value < RISK_THRESHOLD ? 'text-rose-600' : 'text-slate-900')}>{value}%</span>
+      <span className={cx('font-medium', isLowAttendance(value) ? 'text-rose-600' : 'text-slate-900')}>{value}%</span>
       {change !== undefined && change !== null && change !== 0 && (
         <span className={cx('ml-1.5 text-xs', change < 0 ? 'text-rose-600' : 'text-emerald-600')}>{change < 0 ? '▼' : '▲'} {Math.abs(change)}</span>
       )}
@@ -66,7 +66,7 @@ export function RetentionPanel({ studentId }: { studentId: string }) {
       <div className="mb-4 flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm">
         <span>Overall attendance: <AttendanceValue value={att.current} change={att.change} /></span>
         {att.weekEnding && <span className="text-slate-500">as of week ending {fmtDate(att.weekEnding)}</span>}
-        {att.atRisk && <span className="font-medium text-rose-600">⚠ At risk, {att.weeksBelow} week{att.weeksBelow === 1 ? '' : 's'} below {RISK_THRESHOLD}%</span>}
+        {att.atRisk && <span className="font-medium text-rose-600">⚠ {att.weeksBelow} week{att.weeksBelow === 1 ? '' : 's'} at or below {RISK_THRESHOLD}%</span>}
       </div>
       <AttendanceChart history={att.history} intakeStart={intake?.startDate ?? null} />
 

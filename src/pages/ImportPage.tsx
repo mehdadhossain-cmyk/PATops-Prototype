@@ -178,11 +178,11 @@ function sampleStudents(db: DbState): string {
   const mover = db.students.find((s) => s.status === 'active')!
   const header = 'Person Code\tStudent ID\tForename\tSurname\tEmail\tUni Email\tMobile\tNext of Kin\tNext of Kin Phone\tGroup'
   const rows = [
-    ['3999101', '2601101', 'Elena', 'Marin', 'elena.marin@gmail.com', '2601101@wlv.ac.uk', '07700900201', 'Vlad Marin', '07700900202', target.code],
+    ['3999101', '2601101', 'Elena', 'Marin', 'elena.marin@example.com', '2601101@wlv.ac.uk', '07700900201', 'Vlad Marin', '07700900202', target.code],
     ['3999102', '2601102', 'Kwabena', 'Owusu', 'k.owusu@outlook.com', '2601102@wlv.ac.uk', '07700900203', 'Ama Owusu', '07700900204', target.code],
-    ['3999103', '2601103', 'Sana', 'Iqbal', 'sana.iqbal@gmail.com', '2601103@wlv.ac.uk', '07700900205', '', '', target.code],
+    ['3999103', '2601103', 'Sana', 'Iqbal', 'sana.iqbal@example.com', '2601103@wlv.ac.uk', '07700900205', '', '', target.code],
     ['3999104', '2601104', 'Tomasz', 'Nowak', 'not-an-email', '', '07700900206', 'Anna Nowak', '07700900207', target.code],
-    ['3999105', '2601105', 'Grace', 'Adeyemi', 'grace.a@gmail.com', '', '07700900208', 'Tolu Adeyemi', '07700900209', 'XX-UNKNOWN-G99'],
+    ['3999105', '2601105', 'Grace', 'Adeyemi', 'grace.a@example.com', '', '07700900208', 'Tolu Adeyemi', '07700900209', 'XX-UNKNOWN-G99'],
     [mover.ebsPersonCode, mover.uniStudentId, mover.firstName, mover.lastName, mover.personalEmail, mover.uniEmail, mover.phone, mover.emergencyContactName, mover.emergencyContactPhone, target.code],
   ]
   return [header, ...rows.map((r) => r.join('\t'))].join('\n')

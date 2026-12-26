@@ -1,15 +1,17 @@
 // Attendance and at-risk rules.
-import { RESOLVED_STATUSES, type AttendanceRecord, type DbState, type RetentionStage, type RiskFactor, type RiskNote, type Student, type User } from './types'
+import { RESOLVED_STATUSES, type AttendanceRecord, type DbState, type RetentionStage, type RiskFactor, type RiskFlag, type RiskNote, type Student, type User } from './types'
 import { weeksAbsent } from './absence'
 import { localDate } from './dates'
 import { can, visibleStudents } from './logic'
 
-/** Students below this overall attendance are at risk. */
+/** Students at or below this overall attendance are at risk (high-risk factor 1). */
 export const RISK_THRESHOLD = 65
 /** This many consecutive weeks with no attendance also puts a student at risk. */
 export const RISK_WEEKS_ABSENT = 2
 /** An at-risk student with no note or contact for this many days needs attention. */
 export const NO_ACTION_DAYS = 14
+
+export const isLowAttendance = (v: number | null | undefined): boolean => v !== null && v !== undefined && v <= RISK_THRESHOLD
 
 const day = 24 * 60 * 60 * 1000
 
@@ -38,10 +40,10 @@ export interface AttendanceSummary {
   change: number | null
   weekEnding: string | null
   history: AttendanceRecord[]
-  /** Consecutive most-recent weeks below the threshold. */
+  /** Consecutive most-recent weeks at or below the threshold. */
   weeksBelow: number
   atRisk: boolean
-  /** Below the threshold this week but not last week (or first report). */
+  /** At or below the threshold this week but not last week (or first report). */
   newlyAtRisk: boolean
 }
 
@@ -50,8 +52,8 @@ export function attendanceSummary(db: DbState, studentId: string): AttendanceSum
   const last = history.at(-1) ?? null
   const prev = history.at(-2) ?? null
   let weeksBelow = 0
-  for (let i = history.length - 1; i >= 0 && history[i].overall < RISK_THRESHOLD; i--) weeksBelow++
-  const atRisk = last !== null && last.overall < RISK_THRESHOLD
+  for (let i = history.length - 1; i >= 0 && isLowAttendance(history[i].overall); i--) weeksBelow++
+  const atRisk = isLowAttendance(last?.overall)
   return {
     current: last?.overall ?? null,
     previous: prev?.overall ?? null,
@@ -60,7 +62,7 @@ export function attendanceSummary(db: DbState, studentId: string): AttendanceSum
     history,
     weeksBelow,
     atRisk,
-    newlyAtRisk: atRisk && (prev === null || prev.overall >= RISK_THRESHOLD),
+    newlyAtRisk: atRisk && (prev === null || !isLowAttendance(prev.overall)),
   }
 }
 
@@ -90,10 +92,26 @@ export interface ActiveFactor {
   detail: string
   /** Set when staff recorded it, so it can be cleared. */
   flagId?: string
+  flag?: RiskFlag
 }
 
-/** Every risk factor that applies to a student now, with the date it started. */
-export function studentFactors(db: DbState, studentId: string, now = new Date()): ActiveFactor[] {
+/** Who can open the confidential tracker. Everyone else sees only that a concern exists. */
+export const canSeeConfidential = (u: User | null | undefined): boolean => !!u && can(u, 'confidential')
+
+export const CONFIDENTIAL_ID = 'confidential'
+const confidentialFactor: RiskFactor = { id: CONFIDENTIAL_ID, label: 'Confidential concern', description: 'Details are in the confidential tracker', source: 'recorded', active: true, confidential: true }
+
+/** Missed assessments with no extension or accepted circumstances. */
+const outstandingWork = (db: DbState, studentId: string) => db.nonSubmissions.filter((n) => n.studentId === studentId && !RESOLVED_STATUSES.includes(n.status))
+
+/** An LSA that is running but whose follow-up is late, so nobody has confirmed it is working. */
+const lateSupportPlan = (db: DbState, studentId: string, today: string) => db.lsas.find((l) => l.studentId === studentId && (!l.endDate || l.endDate >= today) && l.nextFollowUp && l.nextFollowUp < today)
+
+/**
+ * Every high-risk factor that applies to a student now, with the date it started.
+ * Confidential factors are replaced by one line without details unless the viewer may open the confidential tracker.
+ */
+export function studentFactors(db: DbState, studentId: string, now = new Date(), viewer?: User | null): ActiveFactor[] {
   const s = db.students.find((x) => x.id === studentId)
   if (!s) return []
   const today = localDate(now)
@@ -108,20 +126,25 @@ export function studentFactors(db: DbState, studentId: string, now = new Date())
   if (att.atRisk) add('attendance', att.history.at(-att.weeksBelow)?.weekEnding ?? null, `${att.current}% overall`)
   const streak = weeksAbsent(db, studentId, s.groupId, now)
   if (streak.weeks >= RISK_WEEKS_ABSENT) add('weeks_absent', streak.since, `${streak.weeks} weeks in a row`)
-  const missed = db.nonSubmissions.filter((n) => n.studentId === studentId && !RESOLVED_STATUSES.includes(n.status))
+  const missed = outstandingWork(db, studentId)
   if (missed.length) {
-    const deadlines = missed.map((n) => db.submissionPeriods.find((p) => p.id === n.periodId)?.deadline ?? '').filter(Boolean).sort()
-    add('missed_submissions', deadlines[0] ?? null, `${missed.length} not submitted`)
+    const deadline = (id: string) => db.submissionPeriods.find((p) => p.id === id)?.deadline ?? null
+    const perPeriod = new Map<string, number>()
+    for (const n of missed) perPeriod.set(n.periodId, (perPeriod.get(n.periodId) ?? 0) + 1)
+    add('not_submitted', missed.map((n) => deadline(n.periodId)).filter((d) => d !== null).sort()[0] ?? null, `${missed.length} not submitted`)
+    const several = [...perPeriod].find(([, n]) => n >= 2)
+    if (several) add('several_outstanding', deadline(several[0]), `${several[1]} in the same period`)
   }
-  const lsa = db.lsas.find((l) => l.studentId === studentId && (!l.endDate || l.endDate >= today) && l.nextFollowUp && l.nextFollowUp < today)
-  if (lsa) add('support_plan', lsa.nextFollowUp, 'LSA follow-up is late')
-  const wellbeing = db.wellbeingCases.find((c) => c.studentId === studentId && c.status !== 'declined' && c.status !== 'closed')
-  if (wellbeing) add('wellbeing', localDate(wellbeing.formSentAt), wellbeing.status === 'approved' ? 'On a wellbeing plan' : 'Wellbeing form in progress')
-  for (const f of db.riskFlags.filter((x) => x.studentId === studentId && !x.clearedAt)) {
+  const lsa = lateSupportPlan(db, studentId, today)
+  if (lsa) add('support_plan', lsa.nextFollowUp, 'Support plan follow-up is late')
+  for (const f of db.riskFlags) {
+    if (f.studentId !== studentId || f.clearedAt) continue
     const def = factor(f.factorId)
-    if (def) out.push({ factor: def, since: f.since, detail: f.note, flagId: f.id })
+    if (def) out.push({ factor: def, since: f.since, detail: f.note, flag: f, flagId: f.id })
   }
-  return out
+  out.sort((a, b) => (a.factor.no ?? 99) - (b.factor.no ?? 99))
+  if (canSeeConfidential(viewer) || !out.some((f) => f.factor.confidential)) return out
+  return [...out.filter((f) => !f.factor.confidential), { factor: confidentialFactor, since: null, detail: 'Details are in the confidential tracker' }]
 }
 
 /** Latest comment from each side. PAT notes and PAT Admin reviews are shown separately. */
@@ -147,15 +170,17 @@ export interface RiskRow {
 }
 
 /**
- * Students are added automatically when attendance is below the threshold or they have missed
- * two weeks in a row, and when staff record another risk factor. Students who no longer meet any
- * of these stay in the recovering list until their case is closed.
+ * Any one of the 13 high-risk factors puts a student on the list. Students who no longer meet any
+ * of them stay in the recovering list until their case is closed.
  */
 export function riskRows(db: DbState, viewer: User, now = new Date()): { atRisk: RiskRow[]; recovering: RiskRow[] } {
   const cutoff = new Date(now.getTime() - NO_ACTION_DAYS * day).toISOString()
   const noted = new Set(db.riskNotes.map((n) => n.studentId))
   const activeFactors = new Set(db.riskFactors.filter((f) => f.active).map((f) => f.id))
   const flagged = new Set(db.riskFlags.filter((f) => !f.clearedAt && activeFactors.has(f.factorId)).map((f) => f.studentId))
+  const today = localDate(now)
+  if (activeFactors.has('not_submitted')) for (const n of db.nonSubmissions) if (!RESOLVED_STATUSES.includes(n.status)) flagged.add(n.studentId)
+  if (activeFactors.has('support_plan')) for (const l of db.lsas) if (lateSupportPlan(db, l.studentId, today)) flagged.add(l.studentId)
   const atRisk: RiskRow[] = []
   const recovering: RiskRow[] = []
   for (const s of visibleStudents(db, viewer)) {
@@ -166,7 +191,7 @@ export function riskRows(db: DbState, viewer: User, now = new Date()): { atRisk:
     if (!meetsRule && !noted.has(s.id)) continue
     const stage = retentionStage(db, s.id)
     const lastAction = lastActionAt(db, s.id)
-    const row = { student: s, att, weeksAbsent: streak, factors: studentFactors(db, s.id, now), stage, lastAction, noRecentAction: !lastAction || lastAction < cutoff }
+    const row = { student: s, att, weeksAbsent: streak, factors: studentFactors(db, s.id, now, viewer), stage, lastAction, noRecentAction: !lastAction || lastAction < cutoff }
     if (meetsRule) atRisk.push(row)
     else if (stage !== 'resolved' && stage !== 'withdrawn') recovering.push(row)
   }

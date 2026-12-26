@@ -26,7 +26,7 @@ export const PAT_LEVEL_LABEL: Record<PatLevel, string> = { trainee: 'Trainee', j
  * Areas of the app an admin can be given access to. The Master Owner and the PAT Manager
  * always have every permission and are the only ones who can grant them.
  */
-export type Permission = 'allocation' | 'schedules' | 'staff' | 'training' | 'academic' | 'attendance' | 'submissions' | 'lsa' | 'tasks' | 'audit' | 'settings'
+export type Permission = 'allocation' | 'schedules' | 'staff' | 'training' | 'academic' | 'attendance' | 'submissions' | 'lsa' | 'tasks' | 'audit' | 'settings' | 'confidential'
 export const PERMISSIONS: { key: Permission; label: string; hint: string }[] = [
   { key: 'allocation', label: 'PAT allocation', hint: 'Allocation board, drafts and publishing, PAT allocation settings, changing a group’s PAT' },
   { key: 'schedules', label: 'Working days & hours', hint: 'Set PATs’ shift, working days, days off and working hours (PATs can’t change their own)' },
@@ -39,6 +39,7 @@ export const PERMISSIONS: { key: Permission; label: string; hint: string }[] = [
   { key: 'tasks', label: 'Assign tasks', hint: 'Assign tasks to PATs and see everyone’s assigned tasks' },
   { key: 'audit', label: 'Audit export', hint: 'Export any staff member’s audit pack' },
   { key: 'settings', label: 'Settings', hint: 'Campuses, partner universities and courses' },
+  { key: 'confidential', label: 'Confidential tracker', hint: 'See and record risk factors 10 to 12: support plans, temporary circumstances and wellbeing concerns' },
 ]
 
 export type StaffStatus = 'invited' | 'onboarding' | 'active' | 'inactive'
@@ -619,6 +620,11 @@ export interface DbState {
   retentionResults: RetentionResult[]
   kpiTargets: KpiTarget[]
   trainingSessions: TrainingSession[]
+  escalations: Escalation[]
+  weeklyReports: WeeklyReport[]
+  stageCases: StageCase[]
+  absenceRequests: AbsenceRequest[]
+  studentChecks: StudentCheck[]
   audit: AuditEvent[]
 }
 
@@ -666,6 +672,11 @@ export interface RiskFactor {
   /** Automatic factors are worked out from the records; the others are recorded by staff. */
   source: 'automatic' | 'recorded'
   active: boolean
+  /** Number in the PAT KPIs, 1 to 13. Factors added by management have none. */
+  no?: number
+  type?: string
+  /** Confidential factors are shown to other staff only as "a confidential concern exists". */
+  confidential?: boolean
 }
 
 export interface RiskFlag {
@@ -676,6 +687,11 @@ export interface RiskFlag {
   note: string
   recordedBy: string
   clearedAt: string | null
+  /** What is being done, and when it is looked at again. */
+  action?: string
+  reviewDate?: string | null
+  responsible?: string
+  clearedReason?: string
 }
 
 // ---- Support, referrals, student finance and results ---------------------------
@@ -703,6 +719,8 @@ export interface SupportRecord {
   studentId: string
   type: SupportType
   offeredOn: string // YYYY-MM-DD
+  /** Referrals only: the day the need was found. The referral is due within one working day. */
+  needFoundOn?: string
   received: SupportReceived
   /** What the support or referral is for. */
   reason: string
@@ -715,6 +733,26 @@ export interface SupportRecord {
   createdBy: string
   createdAt: string
 }
+
+/** A concern passed to someone who can decide what happens next. */
+export interface Escalation {
+  id: string
+  studentId: string
+  reason: string
+  escalatedOn: string // YYYY-MM-DD
+  /** The member of staff who decides, or null when it goes to a department outside the PAT team. */
+  recipientId: string | null
+  /** The department, when recipientId is null. */
+  recipientName: string
+  decisionDue: string
+  decision: string
+  decidedAt: string | null
+  decidedBy: string | null
+  createdBy: string
+  createdAt: string
+}
+
+export const ESCALATION_DEPARTMENTS = ['Academic office', 'Registry', 'Safeguarding team']
 
 export interface SfeCase {
   id: string
@@ -749,17 +787,49 @@ export interface RetentionResult {
 
 // ---- KPI targets -------------------------------------------------------------
 
-export type KpiId = 'attendance' | 'groups_on_target' | 'contacted_on_time' | 'withdrawals' | 'referrals_on_time' | 'retained'
+export type KpiId =
+  | 'continuation' | 'attendance' | 'low_followed' | 'registers' | 'contacted_on_time' | 'logged_same_day'
+  | 'non_submissions' | 'referrals_on_time' | 'profiled' | 'details' | 'canvas' | 'tutorials'
 
 /** Every change adds a row, so earlier targets are kept. */
 export interface KpiTarget {
   id: string
   kpiId: KpiId
+  /** Set for one PAT Lead's campus. Without it, the target is for everyone. */
+  campusId?: string
   target: number
   from: string // YYYY-MM-DD
   setBy: string
   /** Demo targets are examples until management confirms the real numbers. */
   example: boolean
+}
+
+// ---- Weekly reports and lead sign-off -----------------------------------------
+
+/** One PAT's figures for one week. Saved as numbers so later changes never alter them. */
+export interface PatWeek {
+  patId: string
+  attendance: number | null
+  absences: number
+  onTime: number
+  late: number
+  /** Past the deadline with no contact. */
+  notContacted: number
+  /** No contact yet, but the deadline had not passed when the week was saved. */
+  inTime: number
+  overdueFollowUps: number
+  overdueReferrals: number
+  openEscalations: number
+}
+
+export interface WeeklyReport {
+  id: string
+  campusId: string
+  weekStart: string // Monday, YYYY-MM-DD
+  savedAt: string
+  rows: PatWeek[]
+  /** The PAT Lead's check: one entry for each PAT, and when it was signed. */
+  sign: { by: string; at: string; comment: string; checks: { patId: string; note: string }[] } | null
 }
 
 // ---- Live training sessions ----------------------------------------------------
@@ -778,4 +848,85 @@ export interface TrainingSession {
   signOffs: { userId: string; at: string }[]
   signOffDue: string
   createdBy: string
+}
+
+// ---- Attendance stages, authorised absence and student checks --------------------
+
+export type StageNo = 1 | 2 | 3
+export type StageRecommendation = 'continue' | 'interruption' | 'withdrawal'
+export const RECOMMENDATION_LABEL: Record<StageRecommendation, string> = {
+  continue: 'Continue with support',
+  interruption: 'Interruption of study',
+  withdrawal: 'Referral for withdrawal',
+}
+
+/** What happened at one stage. Dates are YYYY-MM-DD. */
+export interface StageStep {
+  stage: StageNo
+  startedOn: string
+  startedBy: string
+  letterSentOn: string | null
+  /** Stage 3 only: the letter also goes by post. */
+  posted: boolean
+  meetingOn: string | null
+  /** What was agreed. At Stage 2 this is the engagement plan. */
+  agreed: string
+}
+
+/** One student going through the three attendance stages. Earlier steps are kept. */
+export interface StageCase {
+  id: string
+  studentId: string
+  trigger: string
+  steps: StageStep[]
+  recommendation: { value: StageRecommendation; reason: string; by: string; on: string } | null
+  /** Approval by the Head of Academic Services. Needed before a withdrawal referral. */
+  approval: { by: string; on: string } | null
+  closedOn: string | null
+  closedReason: string
+}
+
+/** The reason categories in the attendance policy. */
+export type AbsenceReason = 'illness_self' | 'illness_evidenced' | 'medical' | 'bereavement' | 'caring' | 'religious' | 'interview' | 'legal' | 'transport' | 'personal' | 'support_plan'
+export const ABSENCE_REASON_LABEL: Record<AbsenceReason, string> = {
+  illness_self: 'Illness, self-certified',
+  illness_evidenced: 'Illness, with evidence',
+  medical: 'Medical appointment',
+  bereavement: 'Bereavement',
+  caring: 'Caring emergency',
+  religious: 'Religious observance',
+  interview: 'Employment interview',
+  legal: 'Jury service or legal',
+  transport: 'Transport or weather disruption',
+  personal: 'Other significant personal circumstance',
+  support_plan: 'Support plan arrangement',
+}
+
+export interface AbsenceRequest {
+  id: string
+  studentId: string
+  from: string
+  to: string
+  reason: AbsenceReason
+  evidence: boolean
+  requestedOn: string
+  requestedBy: string
+  decision: 'approved' | 'declined' | null
+  decidedOn: string | null
+  decidedBy: string | null
+  note: string
+}
+
+export type CheckKind = 'profiled' | 'details' | 'canvas' | 'tutorial_1' | 'tutorial_2' | 'tutorial_3'
+
+/** Saved when a check or tutorial has been done. What is still missing is worked out from the intake dates. */
+export interface StudentCheck {
+  id: string
+  studentId: string
+  kind: CheckKind
+  /** Start of the semester the check belongs to. */
+  semester: string
+  doneOn: string
+  by: string
+  note: string
 }

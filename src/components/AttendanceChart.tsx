@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { fmtDate } from '../data/logic'
-import { RISK_THRESHOLD, teachingWeek } from '../data/risk'
+import { isLowAttendance, RISK_THRESHOLD, teachingWeek } from '../data/risk'
 import type { AttendanceRecord } from '../data/types'
 import { cx } from './ui'
 
@@ -24,7 +24,7 @@ export function Sparkline({ history, width = 96, height = 26 }: { history: Atten
       <title>{history.map((h) => `${fmtDate(h.weekEnding)}: ${h.overall}%`).join('\n')}</title>
       <line x1={0} x2={width} y1={y(RISK_THRESHOLD)} y2={y(RISK_THRESHOLD)} stroke={CRITICAL} strokeOpacity={0.45} strokeDasharray="2 2" strokeWidth={1} />
       <polyline points={pts} fill="none" stroke={LINE} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={x(history.length - 1)} cy={y(last.overall)} r={2.5} fill={last.overall < RISK_THRESHOLD ? CRITICAL : LINE} />
+      <circle cx={x(history.length - 1)} cy={y(last.overall)} r={2.5} fill={isLowAttendance(last.overall) ? CRITICAL : LINE} />
     </svg>
   )
 }
@@ -76,7 +76,7 @@ export function AttendanceChart({ history, intakeStart }: { history: AttendanceR
                 <tr key={h.weekEnding}>
                   <td className="py-1.5 pr-4">{fmtDate(h.weekEnding)}</td>
                   {intakeStart && <td className="py-1.5 pr-4">{teachingWeek(intakeStart, h.weekEnding)}</td>}
-                  <td className={cx('py-1.5 pr-4 text-right tabular-nums', h.overall < RISK_THRESHOLD && 'font-medium text-rose-600')}>{h.overall}%{h.overall < RISK_THRESHOLD && ' ⚠'}</td>
+                  <td className={cx('py-1.5 pr-4 text-right tabular-nums', isLowAttendance(h.overall) && 'font-medium text-rose-600')}>{h.overall}%{isLowAttendance(h.overall) && ' ⚠'}</td>
                 </tr>
               ))}
             </tbody>
@@ -92,14 +92,14 @@ export function AttendanceChart({ history, intakeStart }: { history: AttendanceR
               </g>
             ))}
             <line x1={m.left} x2={width - m.right} y1={y(RISK_THRESHOLD)} y2={y(RISK_THRESHOLD)} stroke={CRITICAL} strokeWidth={1.5} strokeDasharray="5 4" />
-            <text x={width - m.right} y={y(RISK_THRESHOLD) - 5} textAnchor="end" fontSize={11} fill={CRITICAL}>{RISK_THRESHOLD}% risk threshold</text>
+            <text x={width - m.right} y={y(RISK_THRESHOLD) - 5} textAnchor="end" fontSize={11} fill={CRITICAL}>{RISK_THRESHOLD}% minimum</text>
             {history.map((h, i) => i % every === 0 || i === n - 1 ? (
               <text key={h.weekEnding} x={x(i)} y={height - 8} textAnchor="middle" fontSize={11} fill={INK_MUTED}>{label(h)}</text>
             ) : null)}
             <polyline points={history.map((h, i) => `${x(i)},${y(h.overall)}`).join(' ')} fill="none" stroke={LINE} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
             {history.map((h, i) =>
-              h.overall < RISK_THRESHOLD || i === n - 1 || hover === i ? (
-                <circle key={h.weekEnding} cx={x(i)} cy={y(h.overall)} r={hover === i ? 5 : 4} fill={h.overall < RISK_THRESHOLD ? CRITICAL : LINE} stroke="#fff" strokeWidth={2} />
+              isLowAttendance(h.overall) || i === n - 1 || hover === i ? (
+                <circle key={h.weekEnding} cx={x(i)} cy={y(h.overall)} r={hover === i ? 5 : 4} fill={isLowAttendance(h.overall) ? CRITICAL : LINE} stroke="#fff" strokeWidth={2} />
               ) : null,
             )}
             {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={m.top} y2={m.top + ih} stroke={INK_MUTED} strokeOpacity={0.4} />}
@@ -122,8 +122,8 @@ export function AttendanceChart({ history, intakeStart }: { history: AttendanceR
               style={{ left: Math.min(Math.max(x(hover) - 70, 0), width - 150), top: Math.max(0, y(history[hover].overall) - 62) }}
             >
               <div className="text-slate-500">{label(history[hover])}, week ending {fmtDate(history[hover].weekEnding)}</div>
-              <div className={cx('text-sm font-semibold tabular-nums', history[hover].overall < RISK_THRESHOLD ? 'text-rose-600' : 'text-slate-900')}>
-                {history[hover].overall}% overall{history[hover].overall < RISK_THRESHOLD && ', at risk'}
+              <div className={cx('text-sm font-semibold tabular-nums', isLowAttendance(history[hover].overall) ? 'text-rose-600' : 'text-slate-900')}>
+                {history[hover].overall}% overall{isLowAttendance(history[hover].overall) && ', at risk'}
               </div>
             </div>
           )}

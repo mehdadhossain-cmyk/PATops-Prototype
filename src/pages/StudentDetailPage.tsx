@@ -5,11 +5,15 @@ import { RetentionPanel } from '../components/Risk'
 import { StudentNonSubmissions } from '../components/NonSubmissions'
 import { StudentLsas } from '../components/Lsa'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { EscalateModal, EscalationTable } from '../components/Escalations'
 import { canRecordResult, FactorList, ResultModal, SfeModal, SfeTable, SupportModal, SupportTable } from '../components/Support'
 import { StudentRecord } from '../components/Timeline'
 import { responsiblePat } from '../data/absence'
 import { latestResult } from '../data/support'
 import { studentSnapshot } from '../data/timeline'
+import { isLowAttendance } from '../data/risk'
+import { StageCard } from '../components/Stages'
+import { StudentChecks } from '../components/Checks'
 import { StudentStatusBadge } from '../components/StatusBadges'
 import { Badge, Button, Card, CopyButton, Empty, Field, Input, PageHeader, Select, Tabs, cx } from '../components/ui'
 import { campusName, can, courseName, daysSince, fmtDate, fmtSchedule, intakeLabel, lastReachedByStudent, studentName, studentTimeline, userName, visibleStudents } from '../data/logic'
@@ -94,12 +98,14 @@ export function StudentDetailPage() {
             {tab === 'risk' && (
               <>
                 <Card title="Risk factors" className="lg:col-span-3"><FactorList studentId={s.id} /></Card>
+                <StageCard studentId={s.id} />
                 <ResultPanel studentId={s.id} />
                 <RetentionPanel studentId={s.id} />
               </>
             )}
             {tab === 'support' && (
               <>
+                <Card title="Checks and tutorials" className="lg:col-span-3"><StudentChecks studentId={s.id} /></Card>
                 <SupportPanel studentId={s.id} />
                 <Card title="Missed submissions" className="lg:col-span-3"><StudentNonSubmissions studentId={s.id} /></Card>
                 <Card title="LSA" className="lg:col-span-3"><StudentLsas studentId={s.id} /></Card>
@@ -116,16 +122,16 @@ export function StudentDetailPage() {
 
 /** The main facts about a student in one row of tiles. */
 function Snapshot({ studentId }: { studentId: string }) {
-  const { db } = useDb()
-  const x = studentSnapshot(db, studentId)
+  const { db, me } = useDb()
+  const x = studentSnapshot(db, studentId, me)
   const tiles: [string, string, boolean][] = [
     ['Risk', x.risk.label, x.risk.level !== 'none'],
-    ['Overall attendance', x.attendance === null ? 'No data' : `${x.attendance}%`, (x.attendance ?? 100) < 65],
+    ['Overall attendance', x.attendance === null ? 'No data' : `${x.attendance}%`, isLowAttendance(x.attendance)],
     ['Weeks absent in a row', x.weeksAbsent ? String(x.weeksAbsent) : 'None', x.weeksAbsent >= 2],
     ['Last contact', x.lastContactAt ? fmtDate(x.lastContactAt) : 'Never', !x.lastContactAt],
     ['Missed submissions', x.missedSubmissions ? String(x.missedSubmissions) : 'None', x.missedSubmissions > 0],
-    ['Wellbeing', x.wellbeing, false],
-    ['LSA', x.lsa, x.lsa === 'Follow-up late'],
+    ['Attendance stage', x.attendanceStage, x.attendanceStage !== 'None'],
+    ['Support plans', x.lsa === 'None' && x.wellbeing === 'None' ? 'None' : [x.lsa !== 'None' && `LSA: ${x.lsa.toLowerCase()}`, x.wellbeing !== 'None' && `Wellbeing: ${x.wellbeing.toLowerCase()}`].filter(Boolean).join(', '), x.lsa === 'Follow-up late'],
     ['Student Finance', x.finance, x.finance !== 'Nothing outstanding'],
   ]
   return (
@@ -155,7 +161,8 @@ function ResultPanel({ studentId }: { studentId: string }) {
 
 function SupportPanel({ studentId }: { studentId: string }) {
   const { db } = useDb()
-  const [adding, setAdding] = useState<'support' | 'referral' | 'sfe' | null>(null)
+  const [adding, setAdding] = useState<'support' | 'referral' | 'sfe' | 'escalation' | null>(null)
+  const escalations = db.escalations.filter((e) => e.studentId === studentId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const rows = db.supportRecords.filter((r) => r.studentId === studentId).sort((a, b) => b.offeredOn.localeCompare(a.offeredOn))
   const sfe = db.sfeCases.filter((r) => r.studentId === studentId)
   return (
@@ -167,8 +174,10 @@ function SupportPanel({ studentId }: { studentId: string }) {
       >
         <SupportTable rows={rows} />
       </Card>
+      <Card title="Escalations" className="lg:col-span-3" actions={<Button variant="secondary" data-tour="escalate" onClick={() => setAdding('escalation')}>Escalate</Button>}><EscalationTable rows={escalations} /></Card>
       <Card title="Student Finance" className="lg:col-span-3" actions={<Button variant="secondary" onClick={() => setAdding('sfe')}>Add follow-up</Button>}><SfeTable rows={sfe} /></Card>
       {(adding === 'support' || adding === 'referral') && <SupportModal studentId={studentId} initialType={adding === 'referral' ? 'referral' : 'one_to_one'} onClose={() => setAdding(null)} />}
+      {adding === 'escalation' && <EscalateModal studentId={studentId} onClose={() => setAdding(null)} />}
       {adding === 'sfe' && <SfeModal studentId={studentId} onClose={() => setAdding(null)} />}
     </>
   )

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { tasksFor } from '../data/tasks'
 import { needsManager, probationRows } from '../data/probation'
 import { patContactList } from '../data/absence'
+import { canSignWeek } from '../data/weekly'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { campusName, can, canViewStaff, isTop } from '../data/logic'
 import { ROLE_LABEL } from '../data/types'
@@ -35,6 +36,7 @@ export function Layout() {
   }, [db, me])
   const probationDue = useMemo(() => (me && isTop(me.role) ? probationRows(db).filter(needsManager).length : 0), [db, me])
   const toContact = useMemo(() => (me?.role === 'pat' ? patContactList(db, me).filter((r) => r.status !== 'due_next').length : 0), [db, me])
+  const weekToSign = useMemo(() => (me ? db.weeklyReports.filter((r) => canSignWeek(db, r, me)).length : 0), [db, me])
   if (!me) return null
 
   const pat = me.role === 'pat'
@@ -56,6 +58,8 @@ export function Layout() {
         { to: '/students', label: pat ? 'My students' : 'All students', icon: '🎓', show: true },
         { to: '/groups', label: pat ? 'My groups' : 'Groups', icon: '▤', show: true },
         { to: '/at-risk', label: 'At-risk students', icon: '⚠', show: true },
+        { to: '/stages', label: 'Attendance stages', icon: '≡', show: true },
+        { to: '/checks', label: 'Checks and tutorials', icon: '✔', show: true },
         { to: '/support', label: 'Support and referrals', icon: '⚑', show: true },
         { to: '/wellbeing', label: 'Wellbeing', icon: '♥', show: true },
         { to: '/non-submissions', label: 'Non-submissions', icon: '✉', show: true },
@@ -66,6 +70,7 @@ export function Layout() {
       label: pat ? 'Me' : 'PAT team',
       items: [
         { to: '/staff', label: 'Staff', icon: '👥', show: staff },
+        { to: '/weekly', label: 'Weekly check', icon: '☷', show: staff, badge: weekToSign },
         { to: '/cover', label: 'Temporary cover', icon: '⇆', show: true },
         { to: '/leave', label: 'Leave', icon: '✈', show: true },
         { to: '/sessions', label: 'Training sessions', icon: '▷', show: true },

@@ -10,12 +10,13 @@ export function RiskFactorsModal({ onClose }: { onClose: () => void }) {
   const taken = db.riskFactors.some((f) => f.label.toLowerCase() === label.trim().toLowerCase())
   return (
     <Modal open wide title="Risk factors" onClose={onClose}>
-      <p className="mb-3 text-sm text-slate-600">These are the factors named so far. The rest of the KPI 10a list can be added here once it is confirmed.</p>
+      <p className="mb-3 text-sm text-slate-600">These are the 13 high-risk factors in the PAT KPIs. Any one of them puts a student on the list. A disability, a long-term condition or a survey answer is never a risk factor.</p>
       <ul className="divide-y divide-slate-100 text-sm">
         {db.riskFactors.map((f) => (
           <li key={f.id} className="flex items-center gap-4 py-2.5">
             <input type="checkbox" id={`factor-${f.id}`} checked={f.active} onChange={(e) => saveRiskFactor({ ...f, active: e.target.checked })} />
-            <label htmlFor={`factor-${f.id}`} className="flex-1"><span className="font-medium">{f.label}</span><span className="block text-slate-600">{f.description}</span></label>
+            <label htmlFor={`factor-${f.id}`} className="flex-1"><span className="font-medium">{f.no ? `${f.no}. ` : ''}{f.label}</span><span className="block text-slate-600">{f.description}</span></label>
+            {f.confidential && <Badge tone="purple">Confidential</Badge>}
             <Badge tone={f.source === 'automatic' ? 'blue' : 'slate'}>{f.source === 'automatic' ? 'Added automatically' : 'Recorded by staff'}</Badge>
           </li>
         ))}

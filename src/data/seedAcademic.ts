@@ -110,7 +110,7 @@ export function buildAcademicSeed(users: User[], campuses: Campus[]): AcademicSe
         id: `s-${num}`,
         firstName: fn,
         lastName: ln,
-        personalEmail: `${fn}.${ln}${num % 97}@gmail.com`.toLowerCase(),
+        personalEmail: `${fn}.${ln}${num % 97}@example.com`.toLowerCase(),
         uniEmail: uni === 'uni-wlv' ? `${uniId}@wlv.ac.uk` : `${uniId.toLowerCase()}@student.${uni.slice(4)}.ac.uk`,
         phone: `07${String(Math.floor(rand() * 1e9)).padStart(9, '0')}`,
         emergencyContactName: `${pick(first)} ${ln}`,

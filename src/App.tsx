@@ -32,8 +32,11 @@ import { AbsentPage } from './pages/AbsentPage'
 import { CoverPage } from './pages/CoverPage'
 import { JourneysPage } from './pages/JourneysPage'
 import { KpiPage } from './pages/KpiPage'
+import { WeeklyPage } from './pages/WeeklyPage'
 import { SessionsPage } from './pages/SessionsPage'
 import { StudentReportPage } from './pages/StudentReportPage'
+import { StagesPage } from './pages/StagesPage'
+import { ChecksPage } from './pages/ChecksPage'
 import { SupportPage } from './pages/SupportPage'
 import { JourneyProvider } from './demo/JourneyGuide'
 import { DbProvider, useDb } from './store/db'
@@ -74,9 +77,12 @@ function AppRoutes() {
         <Route path="audit/:id" element={<AuditPackPage />} />
         {can(me, 'attendance') && <Route path="attendance" element={<AttendancePage />} />}
         <Route path="absent" element={<AbsentPage />} />
+        <Route path="stages" element={<StagesPage />} />
+        <Route path="checks" element={<ChecksPage />} />
         <Route path="support" element={<SupportPage />} />
         <Route path="cover" element={<CoverPage />} />
         <Route path="kpis" element={<KpiPage />} />
+        <Route path="weekly" element={<WeeklyPage />} />
         <Route path="sessions" element={<SessionsPage />} />
         <Route path="demo" element={<JourneysPage />} />
         <Route path="students/:id/report" element={<StudentReportPage />} />

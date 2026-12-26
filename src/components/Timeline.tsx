@@ -7,10 +7,10 @@ import { Badge, Button, Empty, Select } from './ui'
 const tone: Record<TimelineKind, 'slate' | 'blue' | 'green' | 'amber' | 'red' | 'purple'> = { contact: 'blue', absence: 'red', risk: 'amber', support: 'green', wellbeing: 'purple', submission: 'amber', finance: 'slate', result: 'green' }
 
 export function StudentRecord({ studentId, all }: { studentId: string; all?: boolean }) {
-  const { db } = useDb()
+  const { db, me } = useDb()
   const [kind, setKind] = useState<TimelineKind | ''>('')
   const [limit, setLimit] = useState(25)
-  const items = useMemo(() => fullTimeline(db, studentId), [db, studentId])
+  const items = useMemo(() => fullTimeline(db, studentId, me), [db, studentId, me])
   const rows = items.filter((i) => !kind || i.kind === kind)
   const shown = all ? rows : rows.slice(0, limit)
   return (

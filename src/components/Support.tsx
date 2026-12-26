@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { localDate, plusDays } from '../data/dates'
 import { can, fmtDate, studentName, userName, visibleStudents } from '../data/logic'
-import { studentFactors } from '../data/risk'
+import { canSeeConfidential, studentFactors } from '../data/risk'
 import { isReferralOverdue } from '../data/support'
 import {
   REFERRAL_DEPARTMENTS, RETENTION_OUTCOME_LABEL, SUPPORT_RECEIVED_LABEL, SUPPORT_TYPE_LABEL,
@@ -12,7 +12,7 @@ import { useDb } from '../store/db'
 import { Badge, Button, Empty, Field, Input, Modal, Select, Textarea, cx } from './ui'
 
 /** Choose a student when the form is opened from a list page rather than a student page. */
-function StudentPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+export function StudentPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const { db, me } = useDb()
   const [q, setQ] = useState('')
   const picked = db.students.find((s) => s.id === value)
@@ -39,6 +39,7 @@ export function SupportModal({ studentId = '', initialType = 'one_to_one', onClo
   const [type, setType] = useState<SupportType>(initialType)
   const [received, setReceived] = useState<SupportReceived>('waiting')
   const [offeredOn, setOfferedOn] = useState(today)
+  const [needFoundOn, setNeedFoundOn] = useState(today)
   const [reason, setReason] = useState('')
   const [department, setDepartment] = useState(REFERRAL_DEPARTMENTS[0])
   const [person, setPerson] = useState('')
@@ -57,8 +58,9 @@ export function SupportModal({ studentId = '', initialType = 'one_to_one', onClo
           if (referral && !person.trim()) return setError('Add the person responsible for the referral')
           if (referral && dueDate < offeredOn) return setError('The due date is before the referral date')
           if (offeredOn > today) return setError('The date cannot be in the future')
+          if (referral && needFoundOn > offeredOn) return setError('The need was found after the referral date')
           addSupport({
-            studentId: student, type, offeredOn, received: referral ? 'waiting' : received, reason: reason.trim(), department: referral ? department : '', personResponsible: referral ? person.trim() : '',
+            studentId: student, type, offeredOn, ...(referral ? { needFoundOn } : {}), received: referral ? 'waiting' : received, reason: reason.trim(), department: referral ? department : '', personResponsible: referral ? person.trim() : '',
             dueDate: referral ? dueDate : null, completedOn: !referral && received !== 'waiting' ? offeredOn : null, result: '',
           })
           onClose()
@@ -77,6 +79,7 @@ export function SupportModal({ studentId = '', initialType = 'one_to_one', onClo
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Department"><Select id="support-department" value={department} onChange={(e) => setDepartment(e.target.value)}>{REFERRAL_DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}</Select></Field>
             <Field label="Person responsible"><Input id="support-person" value={person} onChange={(e) => { setPerson(e.target.value); setError('') }} /></Field>
+            <Field label="Need found on" hint="Refer within one working day"><Input type="date" value={needFoundOn} max={today} onChange={(e) => setNeedFoundOn(e.target.value)} /></Field>
             <Field label="Complete by"><Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
           </div>
         ) : (
@@ -261,39 +264,71 @@ export function ResultModal({ studentId, onClose }: { studentId: string; onClose
   )
 }
 
-/** Active risk factors with the date each one started. Staff-recorded ones can be added and cleared here. */
+/** Active high-risk factors with the date each one started. Staff-recorded ones can be added and cleared here. */
 export function FactorList({ studentId }: { studentId: string }) {
-  const { db, me, addRiskFlag, clearRiskFlag } = useDb()
-  const recorded = db.riskFactors.filter((f) => f.source === 'recorded' && f.active)
+  const { db, me, clearRiskFlag } = useDb()
   const [adding, setAdding] = useState(false)
-  const [factorId, setFactorId] = useState(recorded[0]?.id ?? '')
-  const [since, setSince] = useState(localDate())
-  const [note, setNote] = useState('')
-  const factors = studentFactors(db, studentId)
+  const [clearing, setClearing] = useState<string | null>(null)
+  const [reason, setReason] = useState('')
+  const factors = studentFactors(db, studentId, undefined, me)
   return (
     <div>
       {factors.length === 0 ? <p className="text-sm text-slate-500">No risk factors at the moment.</p> : (
-        <ul className="divide-y divide-slate-100 text-sm">
+        <ul className="divide-y divide-slate-100 text-sm" data-tour="factor-list">
           {factors.map((f) => (
-            <li key={f.flagId ?? f.factor.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
-              <span className="font-medium">{f.factor.label}</span>
-              <span className="text-slate-600">{f.detail}</span>
-              <span className="ml-auto text-slate-500">{f.since ? `Since ${fmtDate(f.since)}` : ''}</span>
-              {f.flagId && <button type="button" className="text-brand-600 hover:underline" onClick={() => clearRiskFlag(f.flagId!)}>Clear</button>}
+            <li key={f.flagId ?? f.factor.id} className="py-2.5">
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <span className="font-medium">{f.factor.no ? `${f.factor.no}. ` : ''}{f.factor.label}</span>
+                <span>{f.detail}</span>
+                <span className="ml-auto text-slate-600">{f.since ? `Since ${fmtDate(f.since)}` : ''}</span>
+                {f.flagId && <button type="button" className="text-brand-600 hover:underline" onClick={() => { setClearing(f.flagId!); setReason('') }}>Clear</button>}
+              </div>
+              {f.flag?.action && <p className="mt-1 text-slate-700">{f.flag.action}. {f.flag.responsible && `${userName(db, f.flag.responsible)} is responsible. `}{f.flag.reviewDate && <span className={cx(f.flag.reviewDate < localDate() && 'font-medium text-rose-600')}>Review {fmtDate(f.flag.reviewDate)}</span>}</p>}
+              {clearing === f.flagId && f.flagId && (
+                <form className="mt-2 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (reason.trim().length < 3) return; clearRiskFlag(f.flagId!, reason.trim()); setClearing(null) }}>
+                  <Input id="factor-resolution" aria-label="How it was resolved" placeholder="How was it resolved?" value={reason} onChange={(e) => setReason(e.target.value)} className="max-w-80" />
+                  <Button type="submit" disabled={reason.trim().length < 3}>Clear</Button>
+                  <Button type="button" variant="secondary" onClick={() => setClearing(null)}>Cancel</Button>
+                </form>
+              )}
             </li>
           ))}
         </ul>
       )}
-      {me && recorded.length > 0 && !adding && <Button variant="secondary" className="mt-3" onClick={() => setAdding(true)}>Add a risk factor</Button>}
-      {adding && (
-        <form className="mt-3 grid items-end gap-3 sm:grid-cols-4" onSubmit={(e) => { e.preventDefault(); if (!factorId || since > localDate()) return; addRiskFlag({ studentId, factorId, since, note: note.trim() }); setAdding(false); setNote('') }}>
-          <Field label="Risk factor"><Select value={factorId} onChange={(e) => setFactorId(e.target.value)}>{recorded.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</Select></Field>
-          <Field label="Since"><Input type="date" value={since} max={localDate()} onChange={(e) => setSince(e.target.value)} /></Field>
-          <Field label="Detail"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-          <div className="flex gap-2"><Button type="submit">Add</Button><Button type="button" variant="secondary" onClick={() => setAdding(false)}>Cancel</Button></div>
-        </form>
-      )}
+      <Button variant="secondary" className="mt-3" data-tour="add-factor" onClick={() => setAdding(true)}>Add a risk factor</Button>
+      {adding && <FactorModal studentId={studentId} onClose={() => setAdding(false)} />}
     </div>
+  )
+}
+
+function FactorModal({ studentId, onClose }: { studentId: string; onClose: () => void }) {
+  const { db, me, addRiskFlag } = useDb()
+  const today = localDate()
+  const recorded = db.riskFactors.filter((f) => f.source === 'recorded' && f.active && (!f.confidential || canSeeConfidential(me)))
+  const patId = db.groups.find((g) => g.id === db.students.find((s) => s.id === studentId)?.groupId)?.patId ?? ''
+  const people = db.users.filter((u) => u.status === 'active' && u.role !== 'owner' && (u.id === patId || u.id === me?.id || u.role === 'admin' || u.role === 'manager' || (u.role === 'lead' && u.campusId === db.users.find((x) => x.id === patId)?.campusId)))
+  const [factorId, setFactorId] = useState(recorded[0]?.id ?? '')
+  const [since, setSince] = useState(today)
+  const [note, setNote] = useState('')
+  const [action, setAction] = useState('')
+  const [responsible, setResponsible] = useState(people.some((p) => p.id === patId) ? patId : me?.id ?? '')
+  const [reviewDate, setReviewDate] = useState(plusDays(today, 7))
+  const ok = factorId && since && since <= today && note.trim().length >= 3 && action.trim().length >= 3 && reviewDate >= today
+  return (
+    <Modal open title="Add a risk factor" onClose={onClose}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!ok) return; addRiskFlag({ studentId, factorId, since, note: note.trim(), action: action.trim(), responsible, reviewDate }); onClose() }}>
+        <Field label="Risk factor" hint={recorded.find((f) => f.id === factorId)?.description}><Select id="factor-id" value={factorId} onChange={(e) => setFactorId(e.target.value)}>{recorded.map((f) => <option key={f.id} value={f.id}>{f.no ? `${f.no}. ` : ''}{f.label}</option>)}</Select></Field>
+        <Field label="Evidence"><Textarea id="factor-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <Field label="What will be done"><Input id="factor-action" value={action} onChange={(e) => setAction(e.target.value)} /></Field>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Person responsible"><Select value={responsible} onChange={(e) => setResponsible(e.target.value)}>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
+          <Field label="Started"><Input type="date" value={since} max={today} onChange={(e) => setSince(e.target.value)} /></Field>
+          <Field label="Review on"><Input type="date" value={reviewDate} min={today} onChange={(e) => setReviewDate(e.target.value)} /></Field>
+        </div>
+        {!canSeeConfidential(me) && <p className="text-sm">Tell the Wellbeing team about health or personal concerns. Only they add those.</p>}
+        <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={!ok}>Add</Button></div>
+      </form>
+    </Modal>
   )
 }
 

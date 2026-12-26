@@ -33,7 +33,7 @@ import {
   visibleStaff,
 } from '../data/logic'
 import { casePatId, compliance } from '../data/wellbeing'
-import { NO_ACTION_DAYS, RISK_THRESHOLD, riskRows } from '../data/risk'
+import { NO_ACTION_DAYS, riskRows } from '../data/risk'
 import { openPeriods, progress, visibleNonSubmissions } from '../data/submissions'
 import { lsaStatus, visibleLsas } from '../data/lsa'
 import { AllocationSettings } from '../components/AllocationSettings'
@@ -196,7 +196,7 @@ export function StaffDetailPage() {
                   const { atRisk } = riskRows(db, u)
                   return (
                     <p className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-600">
-                      <Link to="/at-risk" className="font-medium text-brand-600 hover:underline">At risk</Link>: {atRisk.length} students below {RISK_THRESHOLD}%,{' '}
+                      <Link to="/at-risk" className="font-medium text-brand-600 hover:underline">At risk</Link>: {atRisk.length} students with a high-risk factor,{' '}
                       <span className={atRisk.some((r) => r.noRecentAction) ? 'text-rose-600' : ''}>{atRisk.filter((r) => r.noRecentAction).length} with no action in {NO_ACTION_DAYS} days</span>
                     </p>
                   )

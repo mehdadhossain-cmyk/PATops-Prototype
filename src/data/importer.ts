@@ -93,7 +93,7 @@ export const studentColumns: ColumnSpec<StudentKey>[] = [
 
 export const studentTemplate =
   studentColumns.map((c) => c.label).join(',') +
-  '\n3999001,2512345,Maria,Popescu,maria.popescu@gmail.com,2512345@wlv.ac.uk,07700900111,Ion Popescu,07700900112,BM-S26-SAL-G01,Active'
+  '\n3999001,2512345,Maria,Popescu,maria.popescu@example.com,2512345@wlv.ac.uk,07700900111,Ion Popescu,07700900112,BM-S26-SAL-G01,Active'
 
 const emailRe = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
@@ -314,10 +314,10 @@ export function previewAttendance(db: DbState, text: string, threshold: number, 
     if (s!.status !== 'active') warnings.push(`Student is ${s!.status}`)
     const before = latest.get(s!.id)?.overall
     if (before !== undefined) {
-      if (before >= threshold && pct! < threshold) warnings.push(`Falls below ${threshold}% (was ${before}%)`)
-      else if (before < threshold && pct! >= threshold) warnings.push(`Back above ${threshold}% (was ${before}%)`)
+      if (before > threshold && pct! <= threshold) warnings.push(`Falls to ${threshold}% or below (was ${before}%)`)
+      else if (before <= threshold && pct! > threshold) warnings.push(`Back above ${threshold}% (was ${before}%)`)
       else if (Math.abs(pct! - before) >= 15) warnings.push(`Large change from ${before}%`)
-    } else if (pct! < threshold) warnings.push(`Below ${threshold}% in first report`)
+    } else if (pct! <= threshold) warnings.push(`At or below ${threshold}% in first report`)
     if (thisWeek.has(s!.id)) warnings.push('Replaces the figure already uploaded for this week')
     return { rowNo: i + 2, data: { studentId: s!.id, overall: pct! }, action: thisWeek.has(s!.id) ? 'update' : 'create', errors, warnings, label }
   })

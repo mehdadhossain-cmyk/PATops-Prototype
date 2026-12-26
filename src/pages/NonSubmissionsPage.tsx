@@ -201,7 +201,7 @@ function ItemList({ items, period }: { items: NonSubmission[]; period: Submissio
       {rows.length > limit && (
         <div className="mt-4 text-center"><Button variant="secondary" onClick={() => setLimit((l) => l + PAGE * 2)}>Show more ({rows.length - limit} remaining)</Button></div>
       )}
-      <p className="mt-3 text-xs text-slate-500">Students at risk (attendance below {RISK_THRESHOLD}%) and students on a wellbeing plan are marked so they can be prioritised.</p>
+      <p className="mt-3 text-xs text-slate-500">Students with attendance at or below {RISK_THRESHOLD}% and students on a wellbeing plan are marked so they can be prioritised.</p>
     </Card>
   )
 }

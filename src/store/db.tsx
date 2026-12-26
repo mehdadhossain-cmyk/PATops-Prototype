@@ -1,6 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { buildSeed, DB_VERSION, migrateToV11 } from '../data/seed'
 import { addEbsSeed } from '../data/seedEbs'
+import { addPolicySeed } from '../data/seedPolicy'
+import { addWeeklySeed } from '../data/seedWeekly'
+import { applyApproval, canApproveReferral, canDecideAbsence, canRunStages, currentStep, evidenceNeeded, moveUpBlocker, openCase, RECOMMEND_CLOSES, referralBlockers, STAGE_TITLE } from '../data/stages'
+import { CHECK_LABEL } from '../data/checks'
+import { canSignWeek, saveFinishedWeeks } from '../data/weekly'
+import { canDecide, recipientLabel } from '../data/support'
 import { buildAcademicSeed } from '../data/seedAcademic'
 import { buildCommsSeed } from '../data/seedComms'
 import { buildWellbeingSeed } from '../data/seedWellbeing'
@@ -14,7 +20,7 @@ import { can, isProfileComplete, isTop, scoreQuiz } from '../data/logic'
 import { localDate } from '../data/dates'
 import { KPIS } from '../data/kpis'
 import { canSignOff } from '../data/sessions'
-import { RETENTION_OUTCOME_LABEL, SUPPORT_TYPE_LABEL, type KpiId, type KpiTarget, type RetentionOutcome, type RetentionResult, type RiskFactor, type RiskFlag, type SfeCase, type SupportRecord, type TempCover, type TrainingSession } from '../data/types'
+import { RETENTION_OUTCOME_LABEL, SUPPORT_TYPE_LABEL, type KpiId, type KpiTarget, type RetentionOutcome, type RetentionResult, type RiskFactor, type RiskFlag, type SfeCase, type Escalation, type WeeklyReport, type SupportRecord, type TempCover, type TrainingSession, type AbsenceRequest, type CheckKind, type StageCase, type StageRecommendation, type StageStep } from '../data/types'
 import { loadSaved, save } from './persist'
 import type { RetentionStage } from '../data/types'
 import type { AttendanceRow, LsaRow, NonSubmissionRow } from '../data/importer'
@@ -33,7 +39,7 @@ async function load(): Promise<DbState> {
   const saved = await loadSaved()
   if (saved) {
     try {
-      return migrate(saved)
+      return saveFinishedWeeks(migrate(saved))
     } catch {
       // Unknown shape: start from fresh demo data.
     }
@@ -65,7 +71,11 @@ function migrate(d: DbState): DbState {
   // v10 -> v11: owner, admin permissions, PAT levels, probation, private notes, multi-channel call logs.
   if (next.version === 10) next = migrateToV11(next) as DbState
   // v11 -> v12: daily registers, support, risk factors, temporary cover, KPI targets and training sessions.
-  if (next.version === 11) next = addEbsSeed(next)
+  if (next.version === 11) next = addEbsSeed(next) as DbState
+  // v12 -> v13: escalations, saved weekly reports with lead sign-off, and targets for each lead.
+  if (next.version === 12) next = addWeeklySeed(next) as DbState
+  // v13 -> v14: the 13 official risk factors and KPI targets, attendance stages, authorised absence and student checks.
+  if (next.version === 13) next = addPolicySeed(next)
   if (next.version !== DB_VERSION) throw new Error('Unknown data version')
   return next
 }
@@ -177,14 +187,28 @@ interface DbContextValue {
   importLsas: (rows: LsaRow[], source: string) => void
   addTempCover: (input: { groupId: string; coverPatId: string; fromDate: string; toDate: string; reason: string }) => void
   endTempCover: (id: string) => void
-  addRiskFlag: (input: { studentId: string; factorId: string; since: string; note: string }) => void
-  clearRiskFlag: (id: string) => void
+  addRiskFlag: (input: Omit<RiskFlag, 'id' | 'recordedBy' | 'clearedAt' | 'clearedReason'>) => void
+  clearRiskFlag: (id: string, reason: string) => void
+  startStage: (studentId: string, trigger: string) => void
+  /** Records the letter or the meeting on the current stage. */
+  updateStage: (caseId: string, patch: Partial<Pick<StageStep, 'letterSentOn' | 'posted' | 'meetingOn' | 'agreed'>>) => void
+  moveToNextStage: (caseId: string) => void
+  recommendStage: (caseId: string, value: StageRecommendation, reason: string) => void
+  approveReferral: (caseId: string) => void
+  closeStage: (caseId: string, reason: string) => void
+  addAbsenceRequest: (input: Pick<AbsenceRequest, 'studentId' | 'from' | 'to' | 'reason' | 'evidence' | 'note'>) => void
+  decideAbsence: (id: string, decision: 'approved' | 'declined', note: string) => void
+  recordCheck: (input: { studentId: string; kind: CheckKind; semester: string; note: string }) => void
   saveRiskFactor: (f: RiskFactor) => void
   addSupport: (input: Omit<SupportRecord, 'id' | 'createdBy' | 'createdAt'>) => void
   updateSupport: (id: string, patch: Partial<Pick<SupportRecord, 'received' | 'completedOn' | 'result' | 'dueDate' | 'personResponsible'>>) => void
   saveSfe: (input: Omit<SfeCase, 'id' | 'updatedBy' | 'updatedAt'> & { id?: string }) => void
   recordRetentionResult: (input: { studentId: string; outcome: RetentionOutcome; date: string; reason: string }) => void
-  setKpiTarget: (kpiId: KpiId, target: number) => void
+  /** Without a campus the target is for everyone; with one it is for that campus and its lead. */
+  setKpiTarget: (kpiId: KpiId, target: number, campusId?: string) => void
+  addEscalation: (input: Pick<Escalation, 'studentId' | 'reason' | 'recipientId' | 'recipientName' | 'decisionDue'>) => void
+  decideEscalation: (id: string, decision: string) => void
+  signWeek: (id: string, checks: NonNullable<WeeklyReport['sign']>['checks'], comment: string) => void
   saveTrainingSession: (s: TrainingSession) => void
   signOffSession: (id: string) => void
   updateNonSubmission: (id: string, patch: { status: FollowUpStatus; note: string; expectedDate: string | null }, callLog: 'phone' | 'whatsapp' | 'email' | 'sms' | 'in_person' | null) => void
@@ -991,12 +1015,65 @@ function LoadedDbProvider({ initial, children }: { initial: DbState; children: R
         if (!me) return
         const f = db.riskFactors.find((x) => x.id === input.factorId)
         const flag: RiskFlag = { ...input, id: uid('rf'), recordedBy: me.id, clearedAt: null }
-        mutate((d) => ({ ...d, riskFlags: [...d.riskFlags, flag] }), studentAudit(input.studentId, 'risk.factor', `Risk factor recorded (${f?.label})`))
+        mutate((d) => ({ ...d, riskFlags: [...d.riskFlags, flag] }), studentAudit(input.studentId, 'risk.factor', `Risk factor recorded (${f?.confidential ? 'confidential' : f?.label})`))
       },
-      clearRiskFlag: (id) => {
+      clearRiskFlag: (id, reason) => {
         const flag = db.riskFlags.find((x) => x.id === id)
         const f = db.riskFactors.find((x) => x.id === flag?.factorId)
-        mutate((d) => ({ ...d, riskFlags: d.riskFlags.map((x) => (x.id === id ? { ...x, clearedAt: now() } : x)) }), studentAudit(flag?.studentId, 'risk.factor', `Risk factor cleared (${f?.label})`))
+        mutate((d) => ({ ...d, riskFlags: d.riskFlags.map((x) => (x.id === id ? { ...x, clearedAt: now(), clearedReason: reason } : x)) }), studentAudit(flag?.studentId, 'risk.factor', `Risk factor cleared (${f?.confidential ? 'confidential' : f?.label})`))
+      },
+      startStage: (studentId, trigger) => {
+        if (!me || !canRunStages(me) || openCase(db, studentId)) return
+        const c: StageCase = { id: uid('st'), studentId, trigger, steps: [{ stage: 1, startedOn: localDate(), startedBy: me.id, letterSentOn: null, posted: false, meetingOn: null, agreed: '' }], recommendation: null, approval: null, closedOn: null, closedReason: '' }
+        mutate((d) => ({ ...d, stageCases: [...d.stageCases, c] }), studentAudit(studentId, 'stage.started', 'Attendance Stage 1 started'))
+      },
+      updateStage: (caseId, patch) => {
+        const c = db.stageCases.find((x) => x.id === caseId)
+        if (!me || !c) return
+        const stage = currentStep(c).stage
+        const steps = c.steps.map((s, i) => (i === c.steps.length - 1 ? { ...s, ...patch } : s))
+        mutate((d) => ({ ...d, stageCases: d.stageCases.map((x) => (x.id === caseId ? { ...x, steps } : x)) }), studentAudit(c.studentId, 'stage.updated', `Stage ${stage} ${patch.letterSentOn ? 'letter sent' : 'meeting recorded'}`))
+      },
+      moveToNextStage: (caseId) => {
+        const c = db.stageCases.find((x) => x.id === caseId)
+        if (!me || !c || !canRunStages(me) || moveUpBlocker(db, c)) return
+        const stage = (currentStep(c).stage + 1) as StageStep['stage']
+        const step: StageStep = { stage, startedOn: localDate(), startedBy: me.id, letterSentOn: null, posted: false, meetingOn: null, agreed: '' }
+        mutate((d) => ({ ...d, stageCases: d.stageCases.map((x) => (x.id === caseId ? { ...x, steps: [...x.steps, step] } : x)) }), studentAudit(c.studentId, 'stage.started', `Attendance Stage ${stage} started (${STAGE_TITLE[stage].toLowerCase()})`))
+      },
+      recommendStage: (caseId, value, reason) => {
+        const c = db.stageCases.find((x) => x.id === caseId)
+        if (!me || !c || !canRunStages(me) || (value === 'withdrawal' && referralBlockers(db, c).length)) return
+        const closing = RECOMMEND_CLOSES[value]
+        mutate((d) => ({ ...d, stageCases: d.stageCases.map((x) => (x.id === caseId ? { ...x, recommendation: { value, reason, by: me.id, on: localDate() }, ...(closing ? { closedOn: localDate(), closedReason: `${closing}. ${reason}` } : {}) } : x)) }), studentAudit(c.studentId, 'stage.review', 'Stage 3 review completed'))
+      },
+      approveReferral: (caseId) => {
+        const c = db.stageCases.find((x) => x.id === caseId)
+        if (!me || !c || !canApproveReferral(me) || c.recommendation?.value !== 'withdrawal') return
+        mutate((d) => ({ ...d, stageCases: d.stageCases.map((x) => (x.id === caseId ? { ...x, approval: { by: me.id, on: localDate() } } : x)) }), studentAudit(c.studentId, 'stage.approved', 'Withdrawal referral approved'))
+      },
+      closeStage: (caseId, reason) => {
+        const c = db.stageCases.find((x) => x.id === caseId)
+        if (!me || !c || !canRunStages(me)) return
+        mutate((d) => ({ ...d, stageCases: d.stageCases.map((x) => (x.id === caseId ? { ...x, closedOn: localDate(), closedReason: reason } : x)) }), studentAudit(c.studentId, 'stage.closed', 'Attendance stages closed'))
+      },
+      addAbsenceRequest: (input) => {
+        if (!me) return
+        const r: AbsenceRequest = { ...input, id: uid('ar'), requestedOn: localDate(), requestedBy: me.id, decision: null, decidedOn: null, decidedBy: null }
+        mutate((d) => ({ ...d, absenceRequests: [...d.absenceRequests, r] }), studentAudit(input.studentId, 'absence.requested', 'Authorised absence requested'))
+      },
+      decideAbsence: (id, decision, note) => {
+        const r = db.absenceRequests.find((x) => x.id === id)
+        if (!me || !r || !canDecideAbsence(db, r, me)) return
+        mutate((d) => ({
+          ...d,
+          absenceRequests: d.absenceRequests.map((x) => (x.id === id ? { ...x, decision, evidence: x.evidence || (decision === 'approved' && evidenceNeeded(d, x)), note: note || x.note, decidedOn: localDate(), decidedBy: me.id } : x)),
+          registers: decision === 'approved' ? applyApproval(d, r) : d.registers,
+        }), studentAudit(r.studentId, 'absence.decided', `Authorised absence ${decision}`))
+      },
+      recordCheck: (input) => {
+        if (!me || db.studentChecks.some((c) => c.studentId === input.studentId && c.kind === input.kind && c.semester === input.semester)) return
+        mutate((d) => ({ ...d, studentChecks: [...d.studentChecks, { ...input, id: uid('ck'), doneOn: localDate(), by: me.id }] }), studentAudit(input.studentId, 'check.done', `${CHECK_LABEL[input.kind]} recorded`))
       },
       saveRiskFactor: (f) => {
         const exists = db.riskFactors.some((x) => x.id === f.id)
@@ -1029,15 +1106,33 @@ function LoadedDbProvider({ initial, children }: { initial: DbState; children: R
             ...d,
             retentionResults: [...d.retentionResults, rec],
             riskNotes: [...d.riskNotes, note],
+            stageCases: d.stageCases.map((c) => (c.studentId === input.studentId && !c.closedOn ? { ...c, closedOn: localDate(), closedReason: `${RETENTION_OUTCOME_LABEL[input.outcome]}. ${input.reason}` } : c)),
             students: status ? d.students.map((x) => (x.id === input.studentId ? { ...x, status } : x)) : d.students,
           }),
           studentAudit(input.studentId, 'risk.result', `Retention result recorded (${RETENTION_OUTCOME_LABEL[input.outcome].toLowerCase()})`),
         )
       },
-      setKpiTarget: (kpiId, target) => {
+      addEscalation: (input) => {
+        if (!me) return
+        const row: Escalation = { ...input, id: uid('es'), escalatedOn: localDate(), decision: '', decidedAt: null, decidedBy: null, createdBy: me.id, createdAt: now() }
+        mutate((d) => ({ ...d, escalations: [...d.escalations, row] }), studentAudit(input.studentId, 'escalation.added', `Escalated to ${recipientLabel(db, row)}`))
+      },
+      decideEscalation: (id, decision) => {
+        const row = db.escalations.find((x) => x.id === id)
+        if (!me || !row || !canDecide(row, me)) return
+        mutate((d) => ({ ...d, escalations: d.escalations.map((x) => (x.id === id ? { ...x, decision, decidedAt: now(), decidedBy: me.id } : x)) }), studentAudit(row.studentId, 'escalation.decided', 'Decision recorded on an escalation'))
+      },
+      signWeek: (id, checks, comment) => {
+        const report = db.weeklyReports.find((x) => x.id === id)
+        if (!me || !report || !canSignWeek(db, report, me) || !report.rows.every((r) => checks.some((c) => c.patId === r.patId))) return
+        mutate((d) => ({ ...d, weeklyReports: d.weeklyReports.map((x) => (x.id === id ? { ...x, sign: { by: me.id, at: now(), comment, checks } } : x)) }), {
+          type: 'weekly.signed', message: `Signed off the weekly check for the week of ${report.weekStart}`, subjectUserId: me.id,
+        })
+      },
+      setKpiTarget: (kpiId, target, campusId) => {
         if (!me || !isTop(me.role)) return
-        const row: KpiTarget = { id: uid('kt'), kpiId, target, from: localDate(), setBy: me.id, example: false }
-        mutate((d) => ({ ...d, kpiTargets: [...d.kpiTargets, row] }), { type: 'kpi.target', message: `KPI target changed: ${KPIS.find((k) => k.id === kpiId)?.label} is now ${target}`, subjectUserId: null })
+        const row: KpiTarget = { id: uid('kt'), kpiId, target, from: localDate(), setBy: me.id, example: false, ...(campusId ? { campusId } : {}) }
+        mutate((d) => ({ ...d, kpiTargets: [...d.kpiTargets, row] }), { type: 'kpi.target', message: `KPI target changed: ${KPIS.find((k) => k.id === kpiId)?.label} is now ${target}${campusId ? ` for ${db.campuses.find((c) => c.id === campusId)?.name}` : ''}`, subjectUserId: null })
       },
       saveTrainingSession: (s) => {
         const exists = db.trainingSessions.some((x) => x.id === s.id)

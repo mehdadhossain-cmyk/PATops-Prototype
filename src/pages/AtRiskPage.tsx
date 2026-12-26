@@ -5,7 +5,7 @@ import { AttendanceValue, StageBadge } from '../components/Risk'
 import { WellbeingBadge } from '../components/Wellbeing'
 import { Badge, Button, Card, Empty, Input, PageHeader, Select, Stat, Tabs, cx } from '../components/ui'
 import { campusName, can, daysSince, fmtDate, isTop, intakeLabel, seesAllCampuses, studentName, userName, visibleStudents } from '../data/logic'
-import { latestComments, latestWeekEnding, NO_ACTION_DAYS, RISK_WEEKS_ABSENT, RISK_THRESHOLD, riskRows, type RiskRow } from '../data/risk'
+import { canSeeConfidential, CONFIDENTIAL_ID, latestComments, latestWeekEnding, NO_ACTION_DAYS, RISK_WEEKS_ABSENT, RISK_THRESHOLD, riskRows, type RiskRow } from '../data/risk'
 import { STAGE_LABEL, type RetentionStage } from '../data/types'
 import { activePlanStudentIds } from '../data/wellbeing'
 import { downloadExcel } from '../lib/excel'
@@ -68,7 +68,7 @@ export function AtRiskPage() {
     <div>
       <PageHeader
         title="At-risk students"
-        subtitle={`Students are added automatically when attendance is below ${RISK_THRESHOLD}% or they are absent ${RISK_WEEKS_ABSENT} weeks in a row.${week ? ` Attendance is from the week ending ${fmtDate(week)}.` : ''}`}
+        subtitle={`Any one of the 13 high-risk factors adds a student. Attendance at or below ${RISK_THRESHOLD}%, ${RISK_WEEKS_ABSENT} weeks absent and missed assessments are added automatically.${week ? ` Attendance is from the week ending ${fmtDate(week)}.` : ''}`}
         actions={
           <>
             {can(me, 'attendance') && <Link to="/attendance"><Button variant="secondary">Upload attendance</Button></Link>}
@@ -80,7 +80,7 @@ export function AtRiskPage() {
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="At risk now" value={atRisk.length} tone={atRisk.length ? 'bad' : 'good'} hint={`${activeCount ? Math.round((atRisk.length / activeCount) * 100) : 0}% of ${activeCount.toLocaleString()} active students`} />
-        <Stat label="Newly below 65%" value={atRisk.filter((r) => r.att.newlyAtRisk).length} tone="warn" />
+        <Stat label="Newly at or below 65%" value={atRisk.filter((r) => r.att.newlyAtRisk).length} tone="warn" />
         <Stat label={`No action in ${NO_ACTION_DAYS} days`} value={atRisk.filter((r) => r.noRecentAction).length} tone={atRisk.some((r) => r.noRecentAction) ? 'bad' : 'good'} hint="No retention note or contact" />
         <Stat label="Recovered" value={recovering.length} tone="good" hint="Ready for a result" />
       </div>
@@ -109,7 +109,8 @@ export function AtRiskPage() {
           </Select>
           <Select id="risk-factor" aria-label="Risk factor" value={factor} onChange={(e) => setFactor(e.target.value)}>
             <option value="">All risk factors</option>
-            {db.riskFactors.filter((f) => f.active).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+            {db.riskFactors.filter((f) => f.active && (!f.confidential || canSeeConfidential(me))).map((f) => <option key={f.id} value={f.id}>{f.no ? `${f.no}. ` : ''}{f.label}</option>)}
+            {!canSeeConfidential(me) && <option value={CONFIDENTIAL_ID}>Confidential concern</option>}
           </Select>
           <Select id="risk-stage-filter" value={stage} onChange={(e) => setStage(e.target.value as RetentionStage | '')}>
             <option value="">All stages</option>
