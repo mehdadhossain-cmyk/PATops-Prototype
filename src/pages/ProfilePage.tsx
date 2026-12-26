@@ -28,6 +28,7 @@ function ProfileForm({ user, isSelf, patternEditable, onSave, campuses }: { user
   const [form, setForm] = useState({
     name: user.name,
     phone: user.phone,
+    officePhone: user.officePhone ?? '',
     ecName: user.emergencyContact?.name ?? '',
     ecRel: user.emergencyContact?.relationship ?? '',
     ecPhone: user.emergencyContact?.phone ?? '',
@@ -57,6 +58,7 @@ function ProfileForm({ user, isSelf, patternEditable, onSave, campuses }: { user
     onSave({
       name: form.name.trim(),
       phone: form.phone.trim(),
+      officePhone: form.officePhone.trim(),
       emergencyContact: { name: form.ecName.trim(), relationship: form.ecRel.trim(), phone: form.ecPhone.trim() },
       bio: form.bio,
       campusId: user.role === 'lead' || user.role === 'pat' ? form.campusId || null : null,
@@ -68,7 +70,7 @@ function ProfileForm({ user, isSelf, patternEditable, onSave, campuses }: { user
   return (
     <div className="max-w-3xl">
       <PageHeader
-        title={isSelf ? (firstSetup ? 'Set up your profile' : 'My profile') : `Edit profile · ${user.name}`}
+        title={isSelf ? (firstSetup ? 'Set up your profile' : 'My profile') : `Edit profile, ${user.name}`}
         subtitle={firstSetup && isSelf ? 'Complete your profile to unlock your training package. Your shift and working days are set by the PAT Admins.' : user.email}
       />
       <form onSubmit={submit} className="space-y-5">
@@ -82,6 +84,9 @@ function ProfileForm({ user, isSelf, patternEditable, onSave, campuses }: { user
             </Field>
             <Field label="Mobile number" error={err('phone')}>
               <Input value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="07…" />
+            </Field>
+            <Field label="Office phone">
+              <Input value={form.officePhone} onChange={(e) => set('officePhone', e.target.value)} placeholder="0161 496 0100" />
             </Field>
             {(user.role === 'pat' || user.role === 'lead') && (
               <Field label="Campus" hint={isSelf ? 'Contact a PAT Admin to change campus' : undefined}>

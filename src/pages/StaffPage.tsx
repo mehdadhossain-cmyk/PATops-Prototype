@@ -67,7 +67,7 @@ export function StaffPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+              <thead className="text-left text-xs text-slate-500">
                 <tr className="border-b border-slate-100">
                   <th className="py-2 pr-4">Name</th>
                   <th className="py-2 pr-4">Role</th>

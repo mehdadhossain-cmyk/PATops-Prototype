@@ -59,7 +59,7 @@ function ProbationItem({ row, open, onToggle }: { row: ProbationRow; open: boole
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <button onClick={onToggle} className="min-w-56 flex-1 text-left">
           <span className="font-medium hover:text-brand-600">{u.name}</span>
-          <span className="block text-xs text-slate-500">{campusName(db, u.campusId)} · started {fmtDate(u.startDate)}</span>
+          <span className="block text-xs text-slate-500">{campusName(db, u.campusId)}, started {fmtDate(u.startDate)}</span>
         </button>
         <LevelBadge level={u.level} />
         <span className={cx('w-36 text-sm tabular-nums', status === 'awaiting_decision' ? 'font-medium text-rose-600' : status === 'due_soon' ? 'text-amber-700' : 'text-slate-600')}>{when}</span>

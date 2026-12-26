@@ -57,9 +57,9 @@ export function MyTrainingPage() {
                   </div>
                   <div className="text-sm text-slate-500">{m.description}</div>
                   <div className="mt-1 text-xs text-slate-400">
-                    ~{m.estimatedMinutes} min · due {fmtDate(due)}
-                    {m.quiz.length > 0 && ` · ${m.quiz.length}-question check, pass mark ${m.passMark}%`}
-                    {best !== null && ` · best score ${best}% (${p!.attempts.length} attempt${p!.attempts.length > 1 ? 's' : ''})`}
+                    ~{m.estimatedMinutes} min, due {fmtDate(due)}
+                    {m.quiz.length > 0 && `, ${m.quiz.length}-question check, pass mark ${m.passMark}%`}
+                    {best !== null && `, best score ${best}% (${p!.attempts.length} attempt${p!.attempts.length > 1 ? 's' : ''})`}
                   </div>
                 </div>
                 <ModuleStatusBadge status={status} overdue={overdue} />

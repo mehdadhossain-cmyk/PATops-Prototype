@@ -27,19 +27,19 @@ export function LeaveTimeline({ r }: { r: LeaveRequest }) {
     {
       label: 'Cover accepted',
       state: slots.length === 0 ? 'skipped' : accepted === slots.length ? 'done' : r.status === 'awaiting_cover' ? (declined ? 'failed' : 'current') : done(false),
-      detail: slots.length === 0 ? 'No classes to cover' : `${accepted} of ${slots.length} sessions${declined ? ' · one declined' : ''}`,
+      detail: slots.length === 0 ? 'No classes to cover' : `${accepted} of ${slots.length} sessions${declined ? ', one declined' : ''}`,
     },
     ...(lead
       ? [{
           label: 'PAT Lead',
           state: r.leadDecision ? (r.leadDecision.approved ? 'done' : 'failed') : r.status === 'awaiting_lead' ? 'current' : 'todo',
-          detail: r.leadDecision ? `${r.leadDecision.approved ? 'Approved' : 'Rejected'} by ${userName(db, r.leadDecision.by)} · ${fmtDate(r.leadDecision.at)}` : '',
+          detail: r.leadDecision ? `${r.leadDecision.approved ? 'Approved' : 'Rejected'} by ${userName(db, r.leadDecision.by)}, ${fmtDate(r.leadDecision.at)}` : '',
         } as Step]
       : []),
     {
       label: 'PAT Manager',
       state: r.managerDecision ? (r.managerDecision.approved ? 'done' : 'failed') : r.status === 'awaiting_manager' ? 'current' : 'todo',
-      detail: r.managerDecision ? `${r.managerDecision.approved ? 'Approved' : 'Rejected'} by ${userName(db, r.managerDecision.by)} · ${fmtDate(r.managerDecision.at)}` : '',
+      detail: r.managerDecision ? `${r.managerDecision.approved ? 'Approved' : 'Rejected'} by ${userName(db, r.managerDecision.by)}, ${fmtDate(r.managerDecision.at)}` : '',
     },
   ]
   const dot = { done: 'bg-emerald-500 text-white', current: 'bg-brand-600 text-white', todo: 'bg-slate-200 text-slate-500', failed: 'bg-rose-500 text-white', skipped: 'bg-slate-200 text-slate-400' }
@@ -76,12 +76,12 @@ export function LeaveDetailModal({ leaveId, onClose }: { leaveId: string; onClos
   const today = new Date().toISOString().slice(0, 10)
 
   return (
-    <Modal open title={`${LEAVE_TYPE_LABEL[r.type]} · ${requester.name}`} onClose={onClose} wide>
+    <Modal open title={`${LEAVE_TYPE_LABEL[r.type]}, ${requester.name}`} onClose={onClose} wide>
       <div className="space-y-5">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <LeaveStatusBadge r={r} />
           <span className="font-medium">{fmtRange(r.startDate, r.endDate)}</span>
-          <span className="text-slate-500">{days} working day{days === 1 ? '' : 's'} · {campusName(db, requester.campusId)}</span>
+          <span className="text-slate-500">{days} working day{days === 1 ? '' : 's'}, {campusName(db, requester.campusId)}</span>
           {r.reason && <span className="basis-full text-slate-600">Reason: {r.reason}</span>}
         </div>
         <LeaveTimeline r={r} />
@@ -93,7 +93,7 @@ export function LeaveDetailModal({ leaveId, onClose }: { leaveId: string; onClos
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+                <thead className="text-left text-xs text-slate-500">
                   <tr className="border-b border-slate-100"><th className="py-1.5 pr-3">Date</th><th className="py-1.5 pr-3">Group</th><th className="py-1.5 pr-3">Cover</th><th className="py-1.5 pr-3">Response</th><th /></tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -131,10 +131,10 @@ export function LeaveDetailModal({ leaveId, onClose }: { leaveId: string; onClos
                 <Field label={`New cover for ${g.code} on ${fmtDate(s.date)}`}>
                   <Select id="replace-cover" value={choice} onChange={(e) => setChoice(e.target.value)}>
                     <option value="">Choose a PAT…</option>
-                    {cands.map((c) => <option key={c.user.id} value={c.user.id} disabled={c.blocked}>{c.user.name}{c.warnings.length ? ` · ${c.warnings.join('; ')}` : ' · available'}</option>)}
+                    {cands.map((c) => <option key={c.user.id} value={c.user.id} disabled={c.blocked}>{c.user.name}{c.warnings.length ? `, ${c.warnings.join('; ')}` : ', available'}</option>)}
                   </Select>
                 </Field>
-                {picked && picked.warnings.length > 0 && <p className="text-xs text-amber-700">⚠ {picked.warnings.join(' · ')}</p>}
+                {picked && picked.warnings.length > 0 && <p className="text-xs text-amber-700">⚠ {picked.warnings.join(', ')}</p>}
                 <div className="flex gap-2">
                   <Button disabled={!choice} onClick={() => { replaceCover(s.id, choice); setReplacing(null) }}>Send request</Button>
                   <Button variant="secondary" onClick={() => setReplacing(null)}>Cancel</Button>
@@ -243,7 +243,7 @@ export function NewLeaveModal({ onClose }: { onClose: (msg?: string) => void }) 
           </div>
           <Field label="Reason (optional)"><Input id="leave-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
           <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
-            {days} working day{days === 1 ? '' : 's'} · {sessions.length ? `${sessions.length} class session${sessions.length === 1 ? '' : 's'} will need cover` : 'no classes need cover'}
+            {days} working day{days === 1 ? '' : 's'}, {sessions.length ? `${sessions.length} class session${sessions.length === 1 ? '' : 's'} will need cover` : 'no classes need cover'}
           </p>
           {error && <p className="text-sm text-rose-600">{error}</p>}
           <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={() => onClose()}>Cancel</Button><Button type="submit">Next</Button></div>
@@ -265,18 +265,18 @@ export function NewLeaveModal({ onClose }: { onClose: (msg?: string) => void }) 
                 <div key={k} className="grid gap-2 rounded-lg border border-slate-200 p-3 sm:grid-cols-[12rem_1fr]">
                   <div className="text-sm">
                     <div className="font-medium">{weekdayOf(s.date)} {fmtDate(s.date)}</div>
-                    <div className="font-mono text-xs text-slate-500">{s.group.code} · {s.group.startTime}–{s.group.endTime}</div>
+                    <div className="font-mono text-xs text-slate-500">{s.group.code}, {s.group.startTime}–{s.group.endTime}</div>
                   </div>
                   <div>
                     <Select id={`cover-${k}`} value={covers[k] ?? ''} onChange={(e) => { setCovers({ ...covers, [k]: e.target.value }); setError('') }}>
                       <option value="">Choose a PAT…</option>
                       {cands.slice(0, 40).map((c) => (
                         <option key={c.user.id} value={c.user.id} disabled={c.blocked}>
-                          {c.user.name} · {campusName(db, c.user.campusId)}{c.warnings.length ? ` · ${c.warnings.join('; ')}` : ' · available'}
+                          {c.user.name}, {campusName(db, c.user.campusId)}{c.warnings.length ? `, ${c.warnings.join('; ')}` : ', available'}
                         </option>
                       ))}
                     </Select>
-                    {picked && picked.warnings.length > 0 && <p className="mt-1 text-xs text-amber-700">⚠ {picked.warnings.join(' · ')}</p>}
+                    {picked && picked.warnings.length > 0 && <p className="mt-1 text-xs text-amber-700">⚠ {picked.warnings.join(', ')}</p>}
                   </div>
                 </div>
               )
@@ -293,14 +293,14 @@ export function NewLeaveModal({ onClose }: { onClose: (msg?: string) => void }) 
       {step === 3 && (
         <div className="space-y-4 text-sm">
           <div className="rounded-lg bg-slate-50 p-3">
-            <div className="font-medium">{LEAVE_TYPE_LABEL[type]} · {fmtRange(start, end)}</div>
-            <div className="text-slate-600">{days} working day{days === 1 ? '' : 's'}{reason && ` · ${reason}`}</div>
+            <div className="font-medium">{LEAVE_TYPE_LABEL[type]}, {fmtRange(start, end)}</div>
+            <div className="text-slate-600">{days} working day{days === 1 ? '' : 's'}{reason && `, ${reason}`}</div>
           </div>
           {sessions.length > 0 && (
             <ul className="divide-y divide-slate-100">
               {sessions.map((s) => (
                 <li key={key(s)} className="flex justify-between py-1.5">
-                  <span>{weekdayOf(s.date)} {fmtDate(s.date)} · <span className="font-mono text-xs">{s.group.code}</span></span>
+                  <span>{weekdayOf(s.date)} {fmtDate(s.date)}, <span className="font-mono text-xs">{s.group.code}</span></span>
                   <span>{userName(db, covers[key(s)])}</span>
                 </li>
               ))}

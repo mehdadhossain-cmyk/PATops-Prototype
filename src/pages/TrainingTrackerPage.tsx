@@ -88,8 +88,8 @@ export function TrainingTrackerPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-100 text-left text-xs text-slate-500">
-                  <th className="py-2 pr-4 font-medium uppercase tracking-wide">Staff</th>
-                  <th className="py-2 pr-4 font-medium uppercase tracking-wide w-36">Progress</th>
+                  <th className="py-2 pr-4 font-medium">Staff</th>
+                  <th className="py-2 pr-4 font-medium w-36">Progress</th>
                   {modules.map((m, i) => (
                     <th key={m.id} className="px-1 py-2 text-center font-medium" title={m.title}>
                       M{i + 1}

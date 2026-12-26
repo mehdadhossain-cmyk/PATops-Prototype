@@ -140,7 +140,7 @@ function PreviewTable({ rows }: { rows: PreviewRow<unknown>[] }) {
   return (
     <div className="max-h-[28rem] overflow-auto">
       <table className="w-full text-sm">
-        <thead className="sticky top-0 bg-white text-left text-xs uppercase tracking-wide text-slate-500">
+        <thead className="sticky top-0 bg-white text-left text-xs text-slate-500">
           <tr className="border-b border-slate-100">
             <th className="py-2 pr-4">Row</th>
             <th className="py-2 pr-4">Record</th>

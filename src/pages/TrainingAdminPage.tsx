@@ -53,7 +53,7 @@ export function TrainingAdminPage() {
                   {m.archived && <Badge tone="red">Archived</Badge>}
                 </div>
                 <div className="text-xs text-slate-500">
-                  {m.quiz.length} question{m.quiz.length === 1 ? '' : 's'} · pass {m.passMark}% · due {m.dueDays} days after start · ~{m.estimatedMinutes} min
+                  {m.quiz.length} question{m.quiz.length === 1 ? '' : 's'}, pass {m.passMark}%, due {m.dueDays} days after start, ~{m.estimatedMinutes} min
                 </div>
               </div>
               <Button variant="secondary" onClick={() => setEditing(m)}>Edit</Button>

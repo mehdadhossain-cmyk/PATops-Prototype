@@ -9,7 +9,7 @@ const pat = base.users.find((u) => u.role === 'pat' && u.status === 'active' && 
 const group = base.groups.find((g) => g.patId === pat.id)!
 const [s1, s2] = base.students.filter((s) => s.groupId === group.id && s.status === 'active')
 const rec = (studentId: string, weekEnding: string, overall: number): AttendanceRecord => ({ studentId, weekEnding, overall })
-const withAtt = (attendance: AttendanceRecord[], extra: Partial<DbState> = {}): DbState => ({ ...base, attendance, riskNotes: [], comms: [], ...extra })
+const withAtt = (attendance: AttendanceRecord[], extra: Partial<DbState> = {}): DbState => ({ ...base, attendance, riskNotes: [], riskFlags: [], registers: [], comms: [], ...extra })
 
 describe('attendanceSummary', () => {
   it('reports current, change, weeks below and newly at risk', () => {

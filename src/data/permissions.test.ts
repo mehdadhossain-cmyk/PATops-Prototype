@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { scheduleFields } from './allocation'
 import { can, canEditStaffMember, creatableRoles, isProfileComplete } from './logic'
-import { buildSeed, DB_VERSION, migrateToV11 } from './seed'
+import { buildSeed, migrateToV11 } from './seed'
 import { canEditTask } from './tasks'
 import type { AssignedTask, DbState, User } from './types'
 
@@ -85,7 +85,7 @@ describe('upgrading saved data to v11', () => {
       settings: undefined,
     } as unknown as DbState
     const next = migrateToV11(old)
-    expect(next.version).toBe(DB_VERSION)
+    expect(next.version).toBe(11)
     expect(next.users.filter((u) => u.role === 'owner')).toHaveLength(1)
     expect((next.users.find((u) => u.id === 'u-admin-3') as User).permissions).not.toContain('allocation')
     expect(next.users.find((u) => u.id === 'u-pat-1')!.level).toBe('senior')

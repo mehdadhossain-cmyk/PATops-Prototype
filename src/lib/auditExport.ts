@@ -39,19 +39,19 @@ export function auditReportHtml(db: DbState, pack: AuditPack): string {
     .join('\n')
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Audit pack · ${esc(pack.person.name)}</title>
+<title>Audit pack, ${esc(pack.person.name)}</title>
 <style>
   :root { --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --brand:#22459f; --bg:#fff; }
   * { box-sizing:border-box }
   body { margin:0; padding:32px 16px; font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg) }
   main { max-width:1100px; margin:0 auto }
   header { border-bottom:3px solid var(--brand); padding-bottom:12px; margin-bottom:18px }
-  h1 { font-size:24px; margin:0 0 4px } .kicker { color:var(--brand); font-weight:600; letter-spacing:.06em; text-transform:uppercase; font-size:11px }
+  h1 { font-size:24px; margin:0 0 4px } .kicker { color:var(--brand); font-weight:600; font-size:11px }
   .meta { color:var(--muted) } .warn { margin-top:8px; padding:6px 10px; background:#fff7ed; border:1px solid #fed7aa; border-radius:6px; color:#9a3412; font-size:12px }
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:6px 24px; margin:14px 0 }
   .grid div { display:flex; justify-content:space-between; gap:12px; border-bottom:1px dotted var(--line); padding:3px 0 } .grid span:first-child { color:var(--muted) }
   .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; margin:14px 0 20px }
-  .tile { border:1px solid var(--line); border-radius:8px; padding:8px 10px } .tile b { display:block; font-size:18px } .tile span { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.04em }
+  .tile { border:1px solid var(--line); border-radius:8px; padding:8px 10px } .tile b { display:block; font-size:18px } .tile span { color:var(--muted); font-size:11px }
   ol.toc { columns:2; padding-left:18px; margin:0 0 24px } ol.toc li { list-style:none; margin:2px 0 } a { color:var(--brand); text-decoration:none }
   .n { color:var(--muted); font-weight:400; font-size:12px }
   section { margin:0 0 26px; break-inside:auto }
@@ -65,15 +65,15 @@ export function auditReportHtml(db: DbState, pack: AuditPack): string {
 </style></head>
 <body><main>
 <header>
-  <div class="kicker">PAT team · PATops audit pack</div>
+  <div class="kicker">PATops record of work</div>
   <h1>${esc(pack.person.name)}</h1>
-  <div class="meta">${esc(rangeLabel(pack.range))} · generated ${esc(fmtStamp(pack.generatedAt))} by ${esc(userName(db, pack.generatedBy))}</div>
+  <div class="meta">${esc(rangeLabel(pack.range))}, generated ${esc(fmtStamp(pack.generatedAt))} by ${esc(userName(db, pack.generatedBy))}</div>
   <div class="warn">Contains personal data about staff and students. Handle and store under your organisation's data protection policy.</div>
 </header>
 <div class="grid">${pack.facts.map(([k, v]) => `<div><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join('')}</div>
 <div class="tiles">${pack.summary.map((s) => `<div class="tile"><span>${esc(s.label)}</span><b>${esc(s.value)}</b></div>`).join('')}</div>
 <ol class="toc">${toc}</ol>
 ${sections}
-<footer>End of audit pack · ${pack.sections.reduce((n, s) => n + s.rows.length, 0)} records across ${pack.sections.length} sections.</footer>
+<footer>End of audit pack, ${pack.sections.reduce((n, s) => n + s.rows.length, 0)} records across ${pack.sections.length} sections.</footer>
 </main></body></html>`
 }

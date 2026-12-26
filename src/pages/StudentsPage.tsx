@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { StudentStatusBadge } from '../components/StatusBadges'
 import { Button, Card, Empty, Input, PageHeader, Select } from '../components/ui'
-import { campusName, can, seesAllCampuses, studentName, userName, visibleGroups, visibleStudents } from '../data/logic'
-import type { StudentStatus } from '../data/types'
+import { campusName, can, intakeLabel, seesAllCampuses, studentName, userName, visibleGroups, visibleStudents } from '../data/logic'
+import { ENTRY_LABEL, type StudentEntry, type StudentStatus } from '../data/types'
 import { WellbeingBadge } from '../components/Wellbeing'
 import { activePlanStudentIds } from '../data/wellbeing'
 import { useDb } from '../store/db'
@@ -16,6 +16,8 @@ export function StudentsPage() {
   const [groupId, setGroupId] = useState('')
   const [campus, setCampus] = useState('')
   const [status, setStatus] = useState<StudentStatus | ''>('active')
+  const [intake, setIntake] = useState('')
+  const [entry, setEntry] = useState<StudentEntry | ''>('')
   const [limit, setLimit] = useState(PAGE)
 
   const groups = useMemo(() => (me ? visibleGroups(db, me) : []), [db, me])
@@ -29,13 +31,15 @@ export function StudentsPage() {
       .filter((s) => !status || s.status === status)
       .filter((s) => !groupId || s.groupId === groupId)
       .filter((s) => !campus || groupById.get(s.groupId)?.campusId === campus)
+      .filter((s) => !intake || groupById.get(s.groupId)?.intakeId === intake)
+      .filter((s) => !entry || (s.entry ?? 'new') === entry)
       .filter(
         (s) =>
           !qy ||
           `${s.firstName} ${s.lastName} ${s.ebsPersonCode} ${s.uniStudentId} ${s.personalEmail} ${s.uniEmail} ${s.phone}`.toLowerCase().includes(qy),
       )
       .sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName))
-  }, [db, me, q, status, groupId, campus, groupById])
+  }, [db, me, q, status, groupId, campus, intake, entry, groupById])
 
   if (!me) return null
 
@@ -47,7 +51,7 @@ export function StudentsPage() {
         actions={can(me, 'academic') && <Link to="/import"><Button variant="secondary">Import data</Button></Link>}
       />
       <Card>
-        <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-tour="student-filters">
           <Input id="students-q" placeholder="Search…" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE) }} autoFocus />
           <Select id="students-group" value={groupId} onChange={(e) => { setGroupId(e.target.value); setLimit(PAGE) }}>
             <option value="">All groups</option>
@@ -59,6 +63,14 @@ export function StudentsPage() {
               {db.campuses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
           )}
+          <Select id="students-intake" aria-label="Intake" value={intake} onChange={(e) => { setIntake(e.target.value); setLimit(PAGE) }}>
+            <option value="">All intakes</option>
+            {db.intakes.map((i) => <option key={i.id} value={i.id}>{intakeLabel(db, i.id)}</option>)}
+          </Select>
+          <Select id="students-entry" aria-label="New or returning" value={entry} onChange={(e) => { setEntry(e.target.value as StudentEntry | ''); setLimit(PAGE) }}>
+            <option value="">New and returning</option>
+            {(Object.keys(ENTRY_LABEL) as StudentEntry[]).map((k) => <option key={k} value={k}>{ENTRY_LABEL[k]}</option>)}
+          </Select>
           <Select id="students-status" value={status} onChange={(e) => { setStatus(e.target.value as StudentStatus | ''); setLimit(PAGE) }}>
             <option value="">Any status</option>
             <option value="active">Active</option>
@@ -72,7 +84,7 @@ export function StudentsPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+              <thead className="text-left text-xs text-slate-500">
                 <tr className="border-b border-slate-100">
                   <th className="py-2 pr-4">Student</th>
                   <th className="py-2 pr-4">EBS code</th>
@@ -100,7 +112,7 @@ export function StudentsPage() {
                       </td>
                       {me.role !== 'pat' && <td className="py-2 pr-4 text-slate-600">{userName(db, g?.patId ?? null)}</td>}
                       <td className="py-2 pr-4 tabular-nums whitespace-nowrap">{s.phone}</td>
-                      <td className="py-2 pr-4"><StudentStatusBadge status={s.status} /></td>
+                      <td className="py-2 pr-4"><StudentStatusBadge status={s.status} />{s.entry === 'returning' && <div className="mt-0.5 text-xs text-slate-500">Returning</div>}</td>
                     </tr>
                   )
                 })}

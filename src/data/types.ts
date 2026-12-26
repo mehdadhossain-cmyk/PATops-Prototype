@@ -68,6 +68,8 @@ export interface User {
   /** Admins only: the areas they have been given access to. */
   permissions: Permission[]
   phone: string
+  /** Desk or office number, separate from the mobile number. */
+  officePhone?: string
   shift: Shift | null
   workDays: Weekday[]
   emergencyContact: EmergencyContact | null
@@ -204,7 +206,12 @@ export interface Student {
   uniStudentId: string
   groupId: string
   status: StudentStatus
+  /** New to the college or returning from an earlier intake. Recorded per intake. */
+  entry?: StudentEntry
 }
+
+export type StudentEntry = 'new' | 'returning'
+export const ENTRY_LABEL: Record<StudentEntry, string> = { new: 'New student', returning: 'Returning student' }
 
 export type Channel = 'in_person' | 'phone' | 'sms' | 'email' | 'whatsapp' | 'teams'
 export const CHANNEL_LABEL: Record<Channel, string> = {
@@ -238,11 +245,12 @@ export const REASON_LABEL: Record<ContactReason, string> = {
   other: 'Other',
 }
 
-export type ContactOutcome = 'reached' | 'no_answer' | 'left_message'
+export type ContactOutcome = 'reached' | 'no_answer' | 'left_message' | 'wrong_number'
 export const OUTCOME_LABEL: Record<ContactOutcome, string> = {
   reached: 'Spoke / replied',
   no_answer: 'No answer',
   left_message: 'Left message',
+  wrong_number: 'Wrong number',
 }
 
 /** One logged interaction with a student, or an announcement to one or more groups. */
@@ -601,5 +609,173 @@ export interface DbState {
   users: User[]
   trainingModules: TrainingModule[]
   trainingProgress: TrainingProgress[]
+  registers: Register[]
+  calendar: CollegeCalendar
+  tempCovers: TempCover[]
+  riskFactors: RiskFactor[]
+  riskFlags: RiskFlag[]
+  supportRecords: SupportRecord[]
+  sfeCases: SfeCase[]
+  retentionResults: RetentionResult[]
+  kpiTargets: KpiTarget[]
+  trainingSessions: TrainingSession[]
   audit: AuditEvent[]
+}
+
+// ---- Daily registers ---------------------------------------------------------
+
+export type RegisterState = 'marked' | 'unmarked' | 'no_class'
+
+/** One class session for one group. Only absent students are stored. */
+export interface Register {
+  id: string
+  groupId: string
+  date: string // YYYY-MM-DD
+  state: RegisterState
+  absences: { studentId: string; authorised: boolean }[]
+}
+
+/** Dates that change the absence rules. */
+export interface CollegeCalendar {
+  bankHolidays: string[]
+  /** Weeks with no teaching. A run of absent weeks starts again after a break. */
+  breaks: { name: string; from: string; to: string }[]
+}
+
+// ---- Temporary cover ---------------------------------------------------------
+
+/** A PAT Lead gives a group to another PAT for set dates. Access starts and ends on those dates. */
+export interface TempCover {
+  id: string
+  groupId: string
+  coverPatId: string
+  fromDate: string
+  toDate: string
+  reason: string
+  createdBy: string
+  createdAt: string
+  endedAt: string | null
+}
+
+// ---- Risk factors ------------------------------------------------------------
+
+export interface RiskFactor {
+  id: string
+  label: string
+  description: string
+  /** Automatic factors are worked out from the records; the others are recorded by staff. */
+  source: 'automatic' | 'recorded'
+  active: boolean
+}
+
+export interface RiskFlag {
+  id: string
+  studentId: string
+  factorId: string
+  since: string // YYYY-MM-DD
+  note: string
+  recordedBy: string
+  clearedAt: string | null
+}
+
+// ---- Support, referrals, student finance and results ---------------------------
+
+export type SupportType = 'assessment_help' | 'reminder' | 'one_to_one' | 'referral' | 'follow_up'
+export const SUPPORT_TYPE_LABEL: Record<SupportType, string> = {
+  assessment_help: 'Assessment help',
+  reminder: 'Reminder',
+  one_to_one: 'One-to-one meeting',
+  referral: 'Referral',
+  follow_up: 'Follow-up',
+}
+
+export type SupportReceived = 'waiting' | 'received' | 'declined'
+export const SUPPORT_RECEIVED_LABEL: Record<SupportReceived, string> = {
+  waiting: 'Offered, waiting',
+  received: 'Received',
+  declined: 'Declined by student',
+}
+
+export const REFERRAL_DEPARTMENTS = ['Academic skills', 'Wellbeing team', 'Student Finance support', 'Registry', 'Careers', 'IT support']
+
+export interface SupportRecord {
+  id: string
+  studentId: string
+  type: SupportType
+  offeredOn: string // YYYY-MM-DD
+  received: SupportReceived
+  /** What the support or referral is for. */
+  reason: string
+  /** Referrals only. */
+  department: string
+  personResponsible: string
+  dueDate: string | null
+  completedOn: string | null
+  result: string
+  createdBy: string
+  createdAt: string
+}
+
+export interface SfeCase {
+  id: string
+  studentId: string
+  /** What the student still has to do. */
+  outstanding: string
+  lastContact: string | null
+  nextAction: string
+  nextActionDate: string | null
+  resolvedOn: string | null
+  updatedBy: string
+  updatedAt: string
+}
+
+export type RetentionOutcome = 'retained' | 'withdrawn' | 'deferred' | 'transferred'
+export const RETENTION_OUTCOME_LABEL: Record<RetentionOutcome, string> = {
+  retained: 'Retained',
+  withdrawn: 'Withdrawn',
+  deferred: 'Deferred',
+  transferred: 'Transferred',
+}
+
+export interface RetentionResult {
+  id: string
+  studentId: string
+  outcome: RetentionOutcome
+  date: string
+  reason: string
+  recordedBy: string
+  recordedAt: string
+}
+
+// ---- KPI targets -------------------------------------------------------------
+
+export type KpiId = 'attendance' | 'groups_on_target' | 'contacted_on_time' | 'withdrawals' | 'referrals_on_time' | 'retained'
+
+/** Every change adds a row, so earlier targets are kept. */
+export interface KpiTarget {
+  id: string
+  kpiId: KpiId
+  target: number
+  from: string // YYYY-MM-DD
+  setBy: string
+  /** Demo targets are examples until management confirms the real numbers. */
+  example: boolean
+}
+
+// ---- Live training sessions ----------------------------------------------------
+
+export interface TrainingSession {
+  id: string
+  topic: string
+  date: string
+  startTime: string
+  trainer: string
+  invitedIds: string[]
+  recordingUrl: string
+  materialsUrl: string
+  /** null until attendance has been taken. */
+  attendedIds: string[] | null
+  signOffs: { userId: string; at: string }[]
+  signOffDue: string
+  createdBy: string
 }

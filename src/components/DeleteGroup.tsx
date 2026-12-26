@@ -17,7 +17,7 @@ export function DeleteGroupModal({ group: g, onClose }: { group: Group; onClose:
   const blocked = announcements > 0 || cover > 0
 
   return (
-    <Modal open title={`Delete group · ${g.code}`} onClose={onClose}>
+    <Modal open title={`Delete group: ${g.code}`} onClose={onClose}>
       {blocked ? (
         <div className="space-y-3 text-sm">
           <p className="text-slate-700">
@@ -42,7 +42,7 @@ export function DeleteGroupModal({ group: g, onClose }: { group: Group; onClose:
             <Field label={`Move its ${students} student${students === 1 ? '' : 's'} to`}>
               <Select id="delete-group-target" value={target} onChange={(e) => setTarget(e.target.value)}>
                 <option value="">Choose a group…</option>
-                {others.map((x) => <option key={x.id} value={x.id}>{x.code} · {intakeLabel(db, x.intakeId)}</option>)}
+                {others.map((x) => <option key={x.id} value={x.id}>{x.code}, {intakeLabel(db, x.intakeId)}</option>)}
               </Select>
             </Field>
           )}

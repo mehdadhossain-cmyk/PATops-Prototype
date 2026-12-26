@@ -18,3 +18,10 @@ body {
     background: white;
   }
 }
+
+/* Room for the guided journey bar at the bottom of the screen. */
+.guided main { padding-bottom: 14rem; }
+.guided [data-modal] { padding-bottom: 14rem; }
+.guided [data-toast] { top: 5rem; bottom: auto; }
+.guided [data-tour] { scroll-margin-top: 1rem; }
+@media print { .guided main { padding-bottom: 0; } }

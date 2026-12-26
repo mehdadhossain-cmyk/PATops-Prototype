@@ -34,7 +34,7 @@ export function AllocationSettings({ user, editable }: { user: User; editable: b
     <Card title="Allocation settings" actions={editable && !editing && <Button variant="secondary" onClick={() => setEditing(true)}>Edit</Button>}>
       {!editing ? (
         <div className="text-sm text-slate-600">
-          <p>{summary.join(' · ')}</p>
+          <p>{summary.join(', ')}</p>
           {p.notes && <p className="mt-1 text-slate-500">{p.notes}</p>}
         </div>
       ) : (

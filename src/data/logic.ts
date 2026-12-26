@@ -1,5 +1,6 @@
 // Pure, UI-independent business rules. Easy to unit test and to move
 // server-side later.
+import { isCoverActive, localDate } from './dates'
 import { CHANNEL_LABEL, type CommLog, type DbState, type Group, type Permission, type Role, type Student, type TrainingModule, type TrainingProgress, type User } from './types'
 
 const day = 24 * 60 * 60 * 1000
@@ -162,9 +163,15 @@ export function patStudentCount(db: DbState, patId: string): number {
   return db.students.filter((s) => ids.has(s.groupId) && s.status === 'active').length
 }
 
-/** Groups a viewer may see: PATs their own, leads their campus, admins/manager everything. */
+/** Groups a PAT is covering today. Access starts and ends on the cover dates. */
+export function coveredGroups(db: DbState, patId: string, today = localDate()): Group[] {
+  const ids = new Set(db.tempCovers.filter((c) => c.coverPatId === patId && isCoverActive(c, today)).map((c) => c.groupId))
+  return db.groups.filter((g) => ids.has(g.id) && g.patId !== patId)
+}
+
+/** Groups a viewer may see: PATs their own and any they are covering today, leads their campus, admins/manager everything. */
 export function visibleGroups(db: DbState, viewer: User): Group[] {
-  if (viewer.role === 'pat') return patGroups(db, viewer.id)
+  if (viewer.role === 'pat') return [...patGroups(db, viewer.id), ...coveredGroups(db, viewer.id)]
   if (viewer.role === 'lead') return db.groups.filter((g) => g.campusId === viewer.campusId)
   return db.groups
 }
@@ -177,7 +184,7 @@ export function visibleStudents(db: DbState, viewer: User): Student[] {
 
 export const studentName = (s: Student) => `${s.firstName} ${s.lastName}`
 
-export const fmtSchedule = (g: Group) => `${g.classDays.join(' & ')} · ${g.startTime}–${g.endTime}`
+export const fmtSchedule = (g: Group) => `${g.classDays.join(' & ')}, ${g.startTime}–${g.endTime}`
 
 // ---- Call log ---------------------------------------------------------------
 

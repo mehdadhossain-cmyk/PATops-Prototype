@@ -373,7 +373,7 @@ export function previewNonSubmissions(db: DbState, periodId: string, text: strin
     if (errors.length) return { rowNo: i + 2, data: null, action: 'skip', errors, warnings, label }
     if (period && !period.intakeIds.includes(groupIntake.get(s!.groupId) ?? '')) warnings.push('Student is not in an intake covered by this period')
     if (s!.status !== 'active') warnings.push(`Student is ${s!.status}`)
-    return { rowNo: i + 2, data: { studentId: s!.id, assessment }, action: 'create', errors, warnings, label: `${label} · ${assessment}` }
+    return { rowNo: i + 2, data: { studentId: s!.id, assessment }, action: 'create', errors, warnings, label: `${label}, ${assessment}` }
   })
   return { missingColumns: [], rows }
 }

@@ -21,7 +21,7 @@ export function AllocationBoardPage() {
       <div className="mb-2 text-sm"><Link to="/allocation" className="text-brand-600 hover:underline">← PAT allocation</Link></div>
       <PageHeader
         title={draft.name}
-        subtitle={<span className="flex flex-wrap items-center gap-2">{draft.status === 'draft' ? <Badge tone="amber">Draft</Badge> : <Badge tone="green">Published</Badge>} Created by {userName(db, draft.createdBy)} · updated {fmtDate(draft.updatedAt)} · nothing changes for PATs until it's published</span>}
+        subtitle={<span className="flex flex-wrap items-center gap-2">{draft.status === 'draft' ? <Badge tone="amber">Draft</Badge> : <Badge tone="green">Published</Badge>} Created by {userName(db, draft.createdBy)}, updated {fmtDate(draft.updatedAt)}, nothing changes for PATs until it's published</span>}
       />
       <AllocationBoard draft={draft} />
     </div>
@@ -78,7 +78,7 @@ function Drafts() {
             <li key={d.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 py-3">
               <div className="min-w-60 flex-1">
                 <Link to={`/allocation/${d.id}`} className="font-medium hover:text-brand-600">{d.name}</Link>
-                <div className="text-xs text-slate-500">{d.groupIds.length} groups · updated {fmtDate(d.updatedAt)} by {userName(db, d.createdBy)}</div>
+                <div className="text-xs text-slate-500">{d.groupIds.length} groups, updated {fmtDate(d.updatedAt)} by {userName(db, d.createdBy)}</div>
               </div>
               {d.status === 'draft' ? <Badge tone="amber">Draft</Badge> : <Badge tone="green">Published {fmtDate(d.publishedAt)}</Badge>}
               <span className={cx('text-sm', unalloc ? 'text-amber-700' : 'text-emerald-700')}>{unalloc} unallocated</span>
@@ -230,13 +230,13 @@ function ImportSheet() {
             <div className="mb-2"><Tabs value={filter} onChange={setFilter} options={[{ value: 'issues', label: 'Rows with notes or errors' }, { value: 'all', label: 'All rows' }]} /></div>
             <div className="max-h-[32rem] overflow-auto">
               <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-white text-left text-xs uppercase tracking-wide text-slate-500">
+                <thead className="sticky top-0 bg-white text-left text-xs text-slate-500">
                   <tr className="border-b border-slate-100"><th className="py-2 pr-3">Tab / row</th><th className="py-2 pr-3">Group</th><th className="py-2 pr-3">Class days (as read)</th><th className="py-2 pr-3">Campus</th><th className="py-2 pr-3">PAT</th><th className="py-2 pr-3">Notes</th></tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {preview.rows.filter((r) => filter === 'all' || r.level !== 'ok').slice(0, 400).map((r) => (
                     <tr key={`${r.sheet}-${r.rowNo}`} className={cx('align-top', r.level === 'error' && 'bg-rose-50/60')}>
-                      <td className="py-1.5 pr-3 text-xs whitespace-nowrap text-slate-500">{r.sheet.trim()} · {r.rowNo}</td>
+                      <td className="py-1.5 pr-3 text-xs whitespace-nowrap text-slate-500">{r.sheet.trim()}, {r.rowNo}</td>
                       <td className="py-1.5 pr-3">{r.label}</td>
                       <td className="py-1.5 pr-3 text-xs">{r.days}</td>
                       <td className="py-1.5 pr-3">{r.campus}</td>

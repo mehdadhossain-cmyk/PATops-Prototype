@@ -49,7 +49,7 @@ export function NonSubmissionsPage() {
             <div className="flex flex-wrap items-end gap-4">
               <Field label="Submission period">
                 <Select id="ns-period" value={periodId} onChange={(e) => setParams({ period: e.target.value })} className="min-w-72">
-                  {periods.map((p) => <option key={p.id} value={p.id}>{p.name} · due {fmtDate(p.deadline)}{p.status === 'closed' ? ' (closed)' : ''}</option>)}
+                  {periods.map((p) => <option key={p.id} value={p.id}>{p.name}, due {fmtDate(p.deadline)}{p.status === 'closed' ? ' (closed)' : ''}</option>)}
                 </Select>
               </Field>
               {period && (
@@ -169,8 +169,8 @@ function ItemList({ items, period }: { items: NonSubmission[]; period: Submissio
                       {att.atRisk && <Badge tone="red">Attendance {att.current}%</Badge>}
                     </div>
                     <div className="text-xs text-slate-500">
-                      <span className="font-mono">{g?.code}</span> · {s.phone}
-                      {staff && ` · PAT ${userName(db, g?.patId ?? null)}`}
+                      <span className="font-mono">{g?.code}</span>, {s.phone}
+                      {staff && `, PAT ${userName(db, g?.patId ?? null)}`}
                     </div>
                   </div>
                   <div className="min-w-56 flex-1 text-sm">{n.assessment}</div>
@@ -187,8 +187,8 @@ function ItemList({ items, period }: { items: NonSubmission[]; period: Submissio
                   <p className="mt-1 text-sm text-slate-600">
                     {n.note}
                     <span className="ml-2 text-xs text-slate-400">
-                      {n.expectedDate && `Expected ${fmtDate(n.expectedDate)} · `}
-                      {n.updatedAt && `${fmtDateTime(n.updatedAt)} · ${userName(db, n.updatedBy)}`}
+                      {n.expectedDate && `Expected ${fmtDate(n.expectedDate)}, `}
+                      {n.updatedAt && `${fmtDateTime(n.updatedAt)}, ${userName(db, n.updatedBy)}`}
                     </span>
                   </p>
                 )}
@@ -223,7 +223,7 @@ function ByPat({ items, period }: { items: NonSubmission[]; period: SubmissionPe
     <Card>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+          <thead className="text-left text-xs text-slate-500">
             <tr className="border-b border-slate-100">
               <th className="py-2 pr-4">PAT</th>
               <th className="py-2 pr-4 text-right">Missed</th>
@@ -345,7 +345,7 @@ function PeriodModal({ initial, onClose, onSaved }: { initial: SubmissionPeriod;
   const [error, setError] = useState('')
   const isNew = !db.submissionPeriods.some((p) => p.id === initial.id)
   return (
-    <Modal open title={isNew ? 'New submission period' : `Edit · ${initial.name}`} onClose={onClose}>
+    <Modal open title={isNew ? 'New submission period' : `Edit, ${initial.name}`} onClose={onClose}>
       <form
         className="space-y-4"
         onSubmit={(e) => {

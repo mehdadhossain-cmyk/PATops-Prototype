@@ -8,6 +8,8 @@ import { TaskModal } from './TaskModal'
 import { Badge, cx } from './ui'
 
 const sourceTone: Record<TaskSource, 'slate' | 'blue' | 'green' | 'amber' | 'red' | 'purple'> = {
+  absence: 'red',
+  support: 'blue',
   training: 'purple', profile: 'purple', call_log: 'blue', wellbeing: 'green', at_risk: 'red', non_submission: 'amber', lsa: 'blue', leave: 'slate', assigned: 'purple', probation: 'red', team: 'slate',
 }
 
@@ -35,12 +37,12 @@ export function TaskList({ tasks, limit, compact }: { tasks: Task[]; limit?: num
         shown += visible.length
         return (
           <section key={b}>
-            <h3 className={cx('mb-1 text-xs font-semibold tracking-wide uppercase', bucketStyle[b])}>
+            <h3 className={cx('mb-1 text-xs font-semibold', bucketStyle[b])}>
               {BUCKET_LABEL[b]} <span className="text-slate-400">({list.length})</span>
             </h3>
             <ul className="divide-y divide-slate-100">
               {visible.map((t) => (
-                <li key={t.id} className="flex items-start gap-3 py-2">
+                <li key={t.id} data-tour={t.id.startsWith('so-') ? 'task-sign-off' : undefined} className="flex items-start gap-3 py-2">
                   {t.assignedTaskId ? (
                     <input type="checkbox" aria-label={`Mark "${t.title}" done`} className="mt-1 h-4 w-4 shrink-0" onChange={() => toggleTaskDone(t.assignedTaskId!, true)} />
                   ) : (

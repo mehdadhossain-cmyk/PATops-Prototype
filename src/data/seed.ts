@@ -21,8 +21,9 @@ import { buildLeaveSeed } from './seedLeave'
 import { buildTasksSeed } from './seedTasks'
 import { buildAllocationSeed } from './seedAllocation'
 import { buildProbationSeed } from './probation'
+import { addEbsSeed, type BeforeEbs } from './seedEbs'
 
-export const DB_VERSION = 11
+export const DB_VERSION = 12
 
 const day = 24 * 60 * 60 * 1000
 const daysAgo = (n: number) => new Date(Date.now() - n * day).toISOString()
@@ -329,7 +330,7 @@ export function buildSeed(): DbState {
   const academic = buildAcademicSeed(users, seedCampuses)
   const allocation = buildAllocationSeed(users, academic.groups, seedCampuses)
   const groups = allocation.groups
-  return {
+  const base: BeforeEbs = {
     version: DB_VERSION,
     campuses: seedCampuses,
     ...academic,
@@ -351,13 +352,14 @@ export function buildSeed(): DbState {
     trainingProgress: buildProgress(users),
     audit: [],
   }
+  return addEbsSeed(base)
 }
 
 /**
  * v10 -> v11: owner account, admin permissions, PAT levels, probation, private notes,
  * HR contact, and call-log entries with several channels.
  */
-export function migrateToV11(d: DbState): DbState {
+export function migrateToV11(d: DbState): BeforeEbs {
   type OldUser = User & { level?: User['level']; permissions?: Permission[] }
   type OldComm = DbState['comms'][number] & { channel?: DbState['comms'][number]['channels'][number] }
   const today = Date.now()

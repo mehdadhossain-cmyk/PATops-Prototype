@@ -9,6 +9,7 @@ import {
   daysSince,
   fmtDate,
   fmtDateTime,
+  intakeLabel,
   lastReachedByStudent,
   openFollowUps,
   patCommStats,
@@ -16,7 +17,7 @@ import {
   studentName,
   visibleStaff,
 } from '../data/logic'
-import { CHANNEL_LABEL, OUTCOME_LABEL, REASON_LABEL, type Channel, type ContactReason, type User } from '../data/types'
+import { CHANNEL_LABEL, ENTRY_LABEL, OUTCOME_LABEL, REASON_LABEL, type Channel, type ContactReason, type StudentEntry, type User } from '../data/types'
 import { downloadCsv } from '../lib/csv'
 import { useDb } from '../store/db'
 
@@ -58,8 +59,8 @@ function PatLog({ pat }: { pat: User }) {
         </div>
       )}
       <PageHeader
-        title={self ? 'Call log' : `Call log · ${pat.name}`}
-        subtitle={self ? 'Every contact with your students, and your group announcements.' : `${campusName(db, pat.campusId)} · ${patGroups(db, pat.id).length} groups`}
+        title={self ? 'Call log' : `Call log, ${pat.name}`}
+        subtitle={self ? 'Every contact with your students, and your group announcements.' : `${campusName(db, pat.campusId)}, ${patGroups(db, pat.id).length} groups`}
         actions={
           self && (
             <>
@@ -73,13 +74,13 @@ function PatLog({ pat }: { pat: User }) {
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Contacts this week" value={stats.contacts7} hint={`${stats.contacts30} in the last 30 days`} />
         <Stat
-          label={`Students reached · ${CONTACT_GAP_DAYS} days`}
+          label={`Students reached in ${CONTACT_GAP_DAYS} days`}
           value={`${stats.coverage}%`}
           tone={stats.coverage >= 70 ? 'good' : stats.coverage >= 40 ? 'warn' : 'bad'}
           hint={`${stats.reached30} of ${stats.students} active students`}
         />
         <Stat label="Overdue follow-ups" value={stats.overdueFollowUps} tone={stats.overdueFollowUps ? 'bad' : 'good'} hint={`${followUps.length} open in total`} />
-        <Stat label="Announcements · 30 days" value={stats.announcements30} />
+        <Stat label="Announcements in 30 days" value={stats.announcements30} />
       </div>
 
       <div className="mb-4">
@@ -129,9 +130,12 @@ function LogList({ pat }: { pat: User }) {
   const [reason, setReason] = useState<ContactReason | ''>('')
   const [kind, setKind] = useState<'' | 'individual' | 'announcement'>('')
   const [period, setPeriod] = useState<Period>('30')
+  const [intake, setIntake] = useState('')
+  const [entry, setEntry] = useState<StudentEntry | ''>('')
   const [limit, setLimit] = useState(PAGE)
 
   const studentById = useMemo(() => new Map(db.students.map((s) => [s.id, s])), [db.students])
+  const groupById = useMemo(() => new Map(db.groups.map((g) => [g.id, g])), [db.groups])
   const rows = useMemo(() => {
     const since = period === 'all' ? '' : new Date(Date.now() - Number(period) * 86400000).toISOString()
     const qy = q.trim().toLowerCase()
@@ -141,12 +145,18 @@ function LogList({ pat }: { pat: User }) {
       .filter((c) => !reason || c.reason === reason)
       .filter((c) => !kind || c.kind === kind)
       .filter((c) => {
+        if (!intake && !entry) return true
+        const s = c.studentId ? studentById.get(c.studentId) : null
+        const groupIds = s ? [s.groupId] : c.groupIds
+        return (!intake || groupIds.some((id) => groupById.get(id)?.intakeId === intake)) && (!entry || (!!s && (s.entry ?? 'new') === entry))
+      })
+      .filter((c) => {
         if (!qy) return true
         const s = c.studentId ? studentById.get(c.studentId) : null
         return c.summary.toLowerCase().includes(qy) || (s && `${studentName(s)} ${s.ebsPersonCode}`.toLowerCase().includes(qy))
       })
       .sort((a, b) => b.at.localeCompare(a.at))
-  }, [db.comms, pat.id, period, channel, reason, kind, q, studentById])
+  }, [db.comms, pat.id, period, channel, reason, kind, q, intake, entry, studentById, groupById])
 
   const exportCsv = () => {
     downloadCsv(`call-log-${pat.name.replace(/\s+/g, '-').toLowerCase()}.csv`, [
@@ -165,7 +175,7 @@ function LogList({ pat }: { pat: User }) {
 
   return (
     <Card actions={<Button variant="secondary" onClick={exportCsv}>Export CSV</Button>} title={`${rows.length} entries`}>
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Input id="log-q" placeholder="Search student or text…" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE) }} />
         <Select id="log-period" value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
           <option value="7">Last 7 days</option>
@@ -185,6 +195,14 @@ function LogList({ pat }: { pat: User }) {
         <Select id="log-reason-filter" value={reason} onChange={(e) => setReason(e.target.value as ContactReason | '')}>
           <option value="">All reasons</option>
           {(Object.keys(REASON_LABEL) as ContactReason[]).map((r) => <option key={r} value={r}>{REASON_LABEL[r]}</option>)}
+        </Select>
+        <Select id="log-intake" aria-label="Intake" value={intake} onChange={(e) => setIntake(e.target.value)}>
+          <option value="">All intakes</option>
+          {db.intakes.map((i) => <option key={i.id} value={i.id}>{intakeLabel(db, i.id)}</option>)}
+        </Select>
+        <Select id="log-entry" aria-label="New or returning" value={entry} onChange={(e) => setEntry(e.target.value as StudentEntry | '')}>
+          <option value="">New and returning students</option>
+          {(Object.keys(ENTRY_LABEL) as StudentEntry[]).map((k) => <option key={k} value={k}>{ENTRY_LABEL[k]}</option>)}
         </Select>
       </div>
       {rows.length === 0 ? (
@@ -221,7 +239,7 @@ function NotContacted({ pat, onLog, canLog }: { pat: User; onLog: (studentId: st
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+            <thead className="text-left text-xs text-slate-500">
               <tr className="border-b border-slate-100">
                 <th className="py-2 pr-4">Student</th>
                 <th className="py-2 pr-4">Group</th>
@@ -235,7 +253,7 @@ function NotContacted({ pat, onLog, canLog }: { pat: User; onLog: (studentId: st
                 <tr key={s.id} className="hover:bg-slate-50">
                   <td className="py-2 pr-4"><Link to={`/students/${s.id}`} className="font-medium hover:text-brand-600">{studentName(s)}</Link></td>
                   <td className="py-2 pr-4 font-mono text-xs">{db.groups.find((g) => g.id === s.groupId)?.code}</td>
-                  <td className="py-2 pr-4">{last ? <span className="text-amber-700">{fmtDate(last)} · {days} days ago</span> : <Badge tone="red">Never</Badge>}</td>
+                  <td className="py-2 pr-4">{last ? <span className="text-amber-700">{fmtDate(last)}, {days} days ago</span> : <Badge tone="red">Never</Badge>}</td>
                   <td className="py-2 pr-4 tabular-nums">{s.phone}</td>
                   {canLog && <td className="py-2 text-right"><Button variant="secondary" onClick={() => onLog(s.id)}>Log contact</Button></td>}
                 </tr>
@@ -307,10 +325,10 @@ function TeamOverview({ me }: { me: User }) {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+              <thead className="text-left text-xs text-slate-500">
                 <tr className="border-b border-slate-100">
                   <th className="py-2 pr-4">PAT</th>
-                  <th className="py-2 pr-4 w-48">Students reached · {CONTACT_GAP_DAYS}d</th>
+                  <th className="py-2 pr-4 w-48">Students reached in {CONTACT_GAP_DAYS} days</th>
                   <th className="py-2 pr-4 text-right">Contacts 7d</th>
                   <th className="py-2 pr-4 text-right">Contacts {CONTACT_GAP_DAYS}d</th>
                   <th className="py-2 pr-4 text-right">Announcements</th>

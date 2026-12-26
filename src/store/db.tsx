@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { buildSeed, DB_VERSION, migrateToV11 } from '../data/seed'
+import { addEbsSeed } from '../data/seedEbs'
 import { buildAcademicSeed } from '../data/seedAcademic'
 import { buildCommsSeed } from '../data/seedComms'
 import { buildWellbeingSeed } from '../data/seedWellbeing'
@@ -9,7 +10,11 @@ import { buildLsaSeed } from '../data/seedLsa'
 import { buildLeaveSeed } from '../data/seedLeave'
 import { buildTasksSeed } from '../data/seedTasks'
 import { buildAllocationSeed } from '../data/seedAllocation'
-import { can, isProfileComplete, scoreQuiz } from '../data/logic'
+import { can, isProfileComplete, isTop, scoreQuiz } from '../data/logic'
+import { localDate } from '../data/dates'
+import { KPIS } from '../data/kpis'
+import { canSignOff } from '../data/sessions'
+import { RETENTION_OUTCOME_LABEL, SUPPORT_TYPE_LABEL, type KpiId, type KpiTarget, type RetentionOutcome, type RetentionResult, type RiskFactor, type RiskFlag, type SfeCase, type SupportRecord, type TempCover, type TrainingSession } from '../data/types'
 import { loadSaved, save } from './persist'
 import type { RetentionStage } from '../data/types'
 import type { AttendanceRow, LsaRow, NonSubmissionRow } from '../data/importer'
@@ -58,7 +63,9 @@ function migrate(d: DbState): DbState {
   // v9 -> v10: add allocation settings and the January 2027 draft (also tidies demo timetable clashes).
   if (next.version === 9) next = { ...next, ...buildAllocationSeed(next.users, next.groups, next.campuses), version: 10 }
   // v10 -> v11: owner, admin permissions, PAT levels, probation, private notes, multi-channel call logs.
-  if (next.version === 10) next = migrateToV11(next)
+  if (next.version === 10) next = migrateToV11(next) as DbState
+  // v11 -> v12: daily registers, support, risk factors, temporary cover, KPI targets and training sessions.
+  if (next.version === 11) next = addEbsSeed(next)
   if (next.version !== DB_VERSION) throw new Error('Unknown data version')
   return next
 }
@@ -168,6 +175,18 @@ interface DbContextValue {
   cancelLeave: (leaveId: string) => void
   saveLsa: (input: { id?: string; studentId: string; startDate: string; endDate: string | null; nextFollowUp: string | null; comments: string }) => void
   importLsas: (rows: LsaRow[], source: string) => void
+  addTempCover: (input: { groupId: string; coverPatId: string; fromDate: string; toDate: string; reason: string }) => void
+  endTempCover: (id: string) => void
+  addRiskFlag: (input: { studentId: string; factorId: string; since: string; note: string }) => void
+  clearRiskFlag: (id: string) => void
+  saveRiskFactor: (f: RiskFactor) => void
+  addSupport: (input: Omit<SupportRecord, 'id' | 'createdBy' | 'createdAt'>) => void
+  updateSupport: (id: string, patch: Partial<Pick<SupportRecord, 'received' | 'completedOn' | 'result' | 'dueDate' | 'personResponsible'>>) => void
+  saveSfe: (input: Omit<SfeCase, 'id' | 'updatedBy' | 'updatedAt'> & { id?: string }) => void
+  recordRetentionResult: (input: { studentId: string; outcome: RetentionOutcome; date: string; reason: string }) => void
+  setKpiTarget: (kpiId: KpiId, target: number) => void
+  saveTrainingSession: (s: TrainingSession) => void
+  signOffSession: (id: string) => void
   updateNonSubmission: (id: string, patch: { status: FollowUpStatus; note: string; expectedDate: string | null }, callLog: 'phone' | 'whatsapp' | 'email' | 'sms' | 'in_person' | null) => void
 }
 
@@ -240,12 +259,13 @@ function LoadedDbProvider({ initial, children }: { initial: DbState; children: R
   )
 
   const value = useMemo<DbContextValue>(() => {
-    /** Wellbeing audit events are filed under the student's current PAT, naming the student. */
+    /** Audit events about a student are filed under the student's current PAT, naming the student. */
     const wbAudit = (studentId: string | undefined, type: string, message: string) => {
       const s = db.students.find((x) => x.id === studentId)
       const patId = db.groups.find((g) => g.id === s?.groupId)?.patId ?? null
       return { type, message: s ? `${message}: ${s.firstName} ${s.lastName}` : message, subjectUserId: patId }
     }
+    const studentAudit = wbAudit
     const moduleTitle = (id: string) => db.trainingModules.find((m) => m.id === id)?.title ?? id
     return {
       db,
@@ -951,6 +971,86 @@ function LoadedDbProvider({ initial, children }: { initial: DbState; children: R
           }),
           { type: 'lsa.imported', message: `Imported ${rows.length} LSA records from ${source} (${created.length} new, ${byId.size} updated)`, subjectUserId: null },
         )
+      },
+      addTempCover: (input) => {
+        if (!me) return
+        const g = db.groups.find((x) => x.id === input.groupId)
+        const who = db.users.find((u) => u.id === input.coverPatId)
+        const cover: TempCover = { ...input, id: uid('tc'), createdBy: me.id, createdAt: now(), endedAt: null }
+        mutate((d) => ({ ...d, tempCovers: [...d.tempCovers, cover] }), {
+          type: 'cover.temporary', message: `${who?.name} covers ${g?.code} from ${input.fromDate} to ${input.toDate}${input.reason ? `: ${input.reason}` : ''}`, subjectUserId: input.coverPatId,
+        })
+      },
+      endTempCover: (id) => {
+        const c = db.tempCovers.find((x) => x.id === id)
+        mutate((d) => ({ ...d, tempCovers: d.tempCovers.map((x) => (x.id === id ? { ...x, endedAt: now() } : x)) }), {
+          type: 'cover.ended', message: `Ended cover of ${db.groups.find((g) => g.id === c?.groupId)?.code}`, subjectUserId: c?.coverPatId ?? null,
+        })
+      },
+      addRiskFlag: (input) => {
+        if (!me) return
+        const f = db.riskFactors.find((x) => x.id === input.factorId)
+        const flag: RiskFlag = { ...input, id: uid('rf'), recordedBy: me.id, clearedAt: null }
+        mutate((d) => ({ ...d, riskFlags: [...d.riskFlags, flag] }), studentAudit(input.studentId, 'risk.factor', `Risk factor recorded (${f?.label})`))
+      },
+      clearRiskFlag: (id) => {
+        const flag = db.riskFlags.find((x) => x.id === id)
+        const f = db.riskFactors.find((x) => x.id === flag?.factorId)
+        mutate((d) => ({ ...d, riskFlags: d.riskFlags.map((x) => (x.id === id ? { ...x, clearedAt: now() } : x)) }), studentAudit(flag?.studentId, 'risk.factor', `Risk factor cleared (${f?.label})`))
+      },
+      saveRiskFactor: (f) => {
+        const exists = db.riskFactors.some((x) => x.id === f.id)
+        mutate((d) => ({ ...d, riskFactors: exists ? d.riskFactors.map((x) => (x.id === f.id ? f : x)) : [...d.riskFactors, f] }), {
+          type: 'risk.settings', message: `${exists ? (f.active ? 'Updated' : 'Turned off') : 'Added'} risk factor "${f.label}"`, subjectUserId: null,
+        })
+      },
+      addSupport: (input) => {
+        if (!me) return
+        const rec: SupportRecord = { ...input, id: uid('su'), createdBy: me.id, createdAt: now() }
+        mutate((d) => ({ ...d, supportRecords: [...d.supportRecords, rec] }), studentAudit(input.studentId, 'support.added', input.type === 'referral' ? `Referred to ${input.department}` : `${SUPPORT_TYPE_LABEL[input.type]} offered`))
+      },
+      updateSupport: (id, patch) => {
+        const rec = db.supportRecords.find((x) => x.id === id)
+        mutate((d) => ({ ...d, supportRecords: d.supportRecords.map((x) => (x.id === id ? { ...x, ...patch } : x)) }), studentAudit(rec?.studentId, 'support.updated', `${rec ? SUPPORT_TYPE_LABEL[rec.type] : 'Support'} updated`))
+      },
+      saveSfe: (input) => {
+        if (!me) return
+        const rec: SfeCase = { ...input, id: input.id ?? uid('sfe'), updatedBy: me.id, updatedAt: now() }
+        mutate((d) => ({ ...d, sfeCases: input.id ? d.sfeCases.map((x) => (x.id === input.id ? rec : x)) : [...d.sfeCases, rec] }), studentAudit(input.studentId, 'sfe.updated', rec.resolvedOn ? 'Student finance follow-up completed' : 'Student finance follow-up updated'))
+      },
+      recordRetentionResult: (input) => {
+        if (!me || !can(me, 'attendance')) return
+        const t = now()
+        const rec: RetentionResult = { ...input, id: uid('rr'), recordedBy: me.id, recordedAt: t }
+        const status: Student['status'] | null = input.outcome === 'withdrawn' ? 'withdrawn' : input.outcome === 'deferred' ? 'interrupted' : null
+        const note = { id: uid('rn'), studentId: input.studentId, authorId: me.id, at: t, text: `Result: ${RETENTION_OUTCOME_LABEL[input.outcome]}. ${input.reason}`, stage: input.outcome === 'withdrawn' ? ('withdrawn' as const) : ('resolved' as const) }
+        mutate(
+          (d) => ({
+            ...d,
+            retentionResults: [...d.retentionResults, rec],
+            riskNotes: [...d.riskNotes, note],
+            students: status ? d.students.map((x) => (x.id === input.studentId ? { ...x, status } : x)) : d.students,
+          }),
+          studentAudit(input.studentId, 'risk.result', `Retention result recorded (${RETENTION_OUTCOME_LABEL[input.outcome].toLowerCase()})`),
+        )
+      },
+      setKpiTarget: (kpiId, target) => {
+        if (!me || !isTop(me.role)) return
+        const row: KpiTarget = { id: uid('kt'), kpiId, target, from: localDate(), setBy: me.id, example: false }
+        mutate((d) => ({ ...d, kpiTargets: [...d.kpiTargets, row] }), { type: 'kpi.target', message: `KPI target changed: ${KPIS.find((k) => k.id === kpiId)?.label} is now ${target}`, subjectUserId: null })
+      },
+      saveTrainingSession: (s) => {
+        const exists = db.trainingSessions.some((x) => x.id === s.id)
+        mutate((d) => ({ ...d, trainingSessions: exists ? d.trainingSessions.map((x) => (x.id === s.id ? s : x)) : [...d.trainingSessions, s] }), {
+          type: 'training.session', message: `${exists ? 'Updated' : 'Created'} training session "${s.topic}"`, subjectUserId: null,
+        })
+      },
+      signOffSession: (id) => {
+        const s = db.trainingSessions.find((x) => x.id === id)
+        if (!me || !s || !canSignOff(s, me.id)) return
+        mutate((d) => ({ ...d, trainingSessions: d.trainingSessions.map((x) => (x.id === id ? { ...x, signOffs: [...x.signOffs, { userId: me.id, at: now() }] } : x)) }), {
+          type: 'training.signed_off', message: `Signed off training "${s.topic}"`, subjectUserId: me.id,
+        })
       },
       voidComm: (id, reason) => {
         mutate((d) => ({ ...d, comms: d.comms.map((c) => (c.id === id ? { ...c, voidedAt: now(), voidReason: reason } : c)) }), {

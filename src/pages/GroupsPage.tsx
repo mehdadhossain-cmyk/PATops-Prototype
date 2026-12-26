@@ -58,7 +58,7 @@ function MyGroups({ me }: { me: User }) {
                   <dt className="text-slate-500">Classes</dt><dd>{fmtSchedule(g)}</dd>
                   <dt className="text-slate-500">Campus</dt><dd>{campusName(db, g.campusId)}</dd>
                   <dt className="text-slate-500">Students</dt>
-                  <dd>{active} active{students.length > active && <span className="text-slate-400"> · {students.length - active} inactive</span>}</dd>
+                  <dd>{active} active{students.length > active && <span className="text-slate-400">, {students.length - active} inactive</span>}</dd>
                 </dl>
               </Link>
             )
@@ -145,7 +145,7 @@ function AllGroups({ me }: { me: User }) {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+              <thead className="text-left text-xs text-slate-500">
                 <tr className="border-b border-slate-100">
                   <th className="py-2 pr-4">Group</th>
                   <th className="py-2 pr-4">Course</th>

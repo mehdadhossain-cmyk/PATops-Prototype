@@ -61,7 +61,7 @@ export function GroupDetailPage() {
       </div>
       <PageHeader
         title={g.code}
-        subtitle={`${courseName(db, g.courseId)} · ${intakeLabel(db, g.intakeId)} · ${campusName(db, g.campusId)}`}
+        subtitle={`${courseName(db, g.courseId)}, ${intakeLabel(db, g.intakeId)}, ${campusName(db, g.campusId)}`}
         actions={
           <>
             {can(me, 'academic') && <Button variant="secondary" onClick={() => setEditing('edit')}>Edit group</Button>}
@@ -110,7 +110,7 @@ export function GroupDetailPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+              <thead className="text-left text-xs text-slate-500">
                 <tr className="border-b border-slate-100">
                   <th className="py-2 pr-2">
                     <input
@@ -219,9 +219,9 @@ function PatCard({ group: g, me }: { group: Group; me: User }) {
         pat ? (
           <div className="text-sm">
             <Link to={me.role === 'pat' ? '/profile' : `/staff/${pat.id}`} className="font-medium hover:text-brand-600">{pat.name}</Link>
-            <div className="text-slate-500">{pat.email} · {pat.phone}</div>
+            <div className="text-slate-500">{pat.email}, {pat.phone}</div>
             <div className="mt-1 text-slate-500">
-              {patGroups(db, pat.id).length} groups · {patStudentCount(db, pat.id)} / {PAT_STUDENT_CAP} students
+              {patGroups(db, pat.id).length} groups, {patStudentCount(db, pat.id)} / {PAT_STUDENT_CAP} students
             </div>
           </div>
         ) : (
@@ -237,7 +237,7 @@ function PatCard({ group: g, me }: { group: Group; me: User }) {
               <option value="">No PAT</option>
               {candidates.map((u) => (
                 <option key={u.id} value={u.id}>
-                  {u.name} · {campusName(db, u.campusId)} · {u.shift ?? '—'} · {patStudentCount(db, u.id)} students
+                  {u.name}, {campusName(db, u.campusId)}, {u.shift ?? '—'}, {patStudentCount(db, u.id)} students
                 </option>
               ))}
             </Select>

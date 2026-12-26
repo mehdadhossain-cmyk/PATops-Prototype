@@ -103,7 +103,7 @@ export function LsaModal({ lsa, studentId, onClose }: { lsa?: Lsa; studentId?: s
               {history.map((h) => (
                 <li key={h.id} className="flex gap-3">
                   <span className="w-32 shrink-0 text-xs text-slate-400">{fmtDateTime(h.at)}</span>
-                  <span className="text-slate-700">{h.summary} <span className="text-xs text-slate-400">· {userName(db, h.by)}</span></span>
+                  <span className="text-slate-700">{h.summary} <span className="text-xs text-slate-400">{userName(db, h.by)}</span></span>
                 </li>
               ))}
             </ul>
@@ -128,7 +128,7 @@ export function StudentLsas({ studentId }: { studentId: string }) {
           {lsas.map((l) => (
             <li key={l.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
               <LsaStatusBadge l={l} />
-              <span>Started {fmtDate(l.startDate)}{l.endDate && ` · ends ${fmtDate(l.endDate)}`}</span>
+              <span>Started {fmtDate(l.startDate)}{l.endDate && `, ends ${fmtDate(l.endDate)}`}</span>
               {l.nextFollowUp && <span className="text-slate-500">Next follow-up {fmtDate(l.nextFollowUp)}</span>}
               {l.comments && <span className="basis-full text-slate-600">{l.comments}</span>}
               <button className="ml-auto text-brand-600 hover:underline" onClick={() => setEditing(l)}>Update</button>

@@ -98,7 +98,7 @@ export function AttendancePage() {
               </div>
               <div className="max-h-[26rem] overflow-auto">
                 <table className="w-full text-sm">
-                  <thead className="sticky top-0 bg-white text-left text-xs uppercase tracking-wide text-slate-500">
+                  <thead className="sticky top-0 bg-white text-left text-xs text-slate-500">
                     <tr className="border-b border-slate-100"><th className="py-2 pr-4">Row</th><th className="py-2 pr-4">Student</th><th className="py-2 pr-4 text-right">Attendance</th><th className="py-2 pr-4">Notes</th></tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -128,7 +128,7 @@ export function AttendancePage() {
       <Card title="Upload history">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+            <thead className="text-left text-xs text-slate-500">
               <tr className="border-b border-slate-100"><th className="py-2 pr-4">Week ending</th><th className="py-2 pr-4 text-right">Students</th><th className="py-2 pr-4 text-right">Below {RISK_THRESHOLD}%</th><th className="py-2 pr-4">Uploaded</th><th className="py-2 pr-4">Source</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -139,7 +139,7 @@ export function AttendancePage() {
                     <td className="py-2 pr-4 font-medium">{fmtDate(u.weekEnding)}</td>
                     <td className="py-2 pr-4 text-right tabular-nums">{u.rows.toLocaleString()}</td>
                     <td className="py-2 pr-4 text-right tabular-nums text-rose-600">{below}</td>
-                    <td className="py-2 pr-4 text-slate-600">{fmtDateTime(u.uploadedAt)} · {userName(db, u.uploadedBy)}</td>
+                    <td className="py-2 pr-4 text-slate-600">{fmtDateTime(u.uploadedAt)}, {userName(db, u.uploadedBy)}</td>
                     <td className="py-2 pr-4 text-xs text-slate-500">{u.source}</td>
                   </tr>
                 )

@@ -4,15 +4,31 @@ import { CaseDetail, SendFormModal, WellbeingBadge } from '../components/Wellbei
 import { RetentionPanel } from '../components/Risk'
 import { StudentNonSubmissions } from '../components/NonSubmissions'
 import { StudentLsas } from '../components/Lsa'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { canRecordResult, FactorList, ResultModal, SfeModal, SfeTable, SupportModal, SupportTable } from '../components/Support'
+import { StudentRecord } from '../components/Timeline'
+import { responsiblePat } from '../data/absence'
+import { latestResult } from '../data/support'
+import { studentSnapshot } from '../data/timeline'
 import { StudentStatusBadge } from '../components/StatusBadges'
-import { Button, Card, CopyButton, Empty, Field, Input, PageHeader, Select, Tabs } from '../components/ui'
+import { Badge, Button, Card, CopyButton, Empty, Field, Input, PageHeader, Select, Tabs, cx } from '../components/ui'
 import { campusName, can, courseName, daysSince, fmtDate, fmtSchedule, intakeLabel, lastReachedByStudent, studentName, studentTimeline, userName, visibleStudents } from '../data/logic'
-import type { Student, StudentStatus } from '../data/types'
+import { ENTRY_LABEL, RETENTION_OUTCOME_LABEL, type Student, type StudentEntry, type StudentStatus } from '../data/types'
 import { useDb } from '../store/db'
+
+type Tab = 'summary' | 'contact' | 'risk' | 'support' | 'record'
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'summary', label: 'Summary' },
+  { value: 'contact', label: 'Contact history' },
+  { value: 'risk', label: 'Attendance and risk' },
+  { value: 'support', label: 'Support' },
+  { value: 'record', label: 'Everything by date' },
+]
 
 export function StudentDetailPage() {
   const { id } = useParams()
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.find((t) => t.value === params.get('tab'))?.value ?? 'summary'
   const { db, me } = useDb()
   const [editing, setEditing] = useState(false)
   if (!me) return null
@@ -29,45 +45,132 @@ export function StudentDetailPage() {
       </div>
       <PageHeader
         title={studentName(s)}
-        subtitle={<span className="flex flex-wrap items-center gap-2"><StudentStatusBadge status={s.status} />{onPlan && <WellbeingBadge />} EBS {s.ebsPersonCode} · Uni ID {s.uniStudentId}</span>}
-        actions={manage && !editing && <Button variant="secondary" onClick={() => setEditing(true)}>Edit record</Button>}
+        subtitle={<span className="flex flex-wrap items-center gap-2"><StudentStatusBadge status={s.status} />{onPlan && <WellbeingBadge />} <Badge>{ENTRY_LABEL[s.entry ?? 'new']}</Badge> EBS {s.ebsPersonCode}, Uni ID {s.uniStudentId}</span>}
+        actions={!editing && (
+          <>
+            {manage && <Button variant="secondary" onClick={() => setEditing(true)}>Edit record</Button>}
+            <Link to={`/students/${s.id}/report`}><Button variant="secondary" data-tour="full-report">Full report</Button></Link>
+          </>
+        )}
       />
 
       {editing ? (
         <EditStudent key={s.id} student={s} onDone={() => setEditing(false)} />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-3">
-          <Card title="Contact details" className="lg:col-span-2">
-            <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-              <Contact label="Phone" value={s.phone} />
-              <Contact label="Personal email" value={s.personalEmail} />
-              <Contact label="Uni email" value={s.uniEmail} />
-              <Contact label="Emergency contact" value={s.emergencyContactName ? `${s.emergencyContactName} · ${s.emergencyContactPhone}` : ''} copy={s.emergencyContactPhone} />
-              <Contact label="EBS person code" value={s.ebsPersonCode} />
-              <Contact label="Uni student ID" value={s.uniStudentId} />
-            </dl>
-          </Card>
-          <Card title="Group">
-            {g ? (
-              <dl className="space-y-2 text-sm">
-                <div><dt className="text-slate-500">Group</dt><dd><Link to={`/groups/${g.id}`} className="font-mono text-brand-700 hover:underline">{g.code}</Link></dd></div>
-                <div><dt className="text-slate-500">Course</dt><dd>{courseName(db, g.courseId)}</dd></div>
-                <div><dt className="text-slate-500">Intake</dt><dd>{intakeLabel(db, g.intakeId)}</dd></div>
-                <div><dt className="text-slate-500">Classes</dt><dd>{fmtSchedule(g)} · {campusName(db, g.campusId)}</dd></div>
-                <div><dt className="text-slate-500">PAT</dt><dd>{userName(db, g.patId)}</dd></div>
-              </dl>
-            ) : (
-              <p className="text-sm text-slate-500">Not in a group.</p>
+        <>
+          <Snapshot studentId={s.id} />
+          <div className="mb-5 overflow-x-auto" data-tour="student-tabs"><Tabs value={tab} onChange={(t) => setParams(t === 'summary' ? {} : { tab: t }, { replace: true })} options={TABS} /></div>
+          <div className="grid gap-5 lg:grid-cols-3">
+            {tab === 'summary' && (
+              <>
+                <Card title="Contact details" className="lg:col-span-2">
+                  <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+                    <Contact label="Phone" value={s.phone} />
+                    <Contact label="Personal email" value={s.personalEmail} />
+                    <Contact label="Uni email" value={s.uniEmail} />
+                    <Contact label="Emergency contact" value={s.emergencyContactName ? `${s.emergencyContactName}, ${s.emergencyContactPhone}` : ''} copy={s.emergencyContactPhone} />
+                    <Contact label="EBS person code" value={s.ebsPersonCode} />
+                    <Contact label="Uni student ID" value={s.uniStudentId} />
+                  </dl>
+                </Card>
+                <Card title="Group">
+                  {g ? (
+                    <dl className="space-y-2 text-sm">
+                      <div><dt className="text-slate-500">Group</dt><dd><Link to={`/groups/${g.id}`} className="font-mono text-brand-700 hover:underline">{g.code}</Link></dd></div>
+                      <div><dt className="text-slate-500">Course</dt><dd>{courseName(db, g.courseId)}</dd></div>
+                      <div><dt className="text-slate-500">Intake</dt><dd>{intakeLabel(db, g.intakeId)}</dd></div>
+                      <div><dt className="text-slate-500">Classes</dt><dd>{fmtSchedule(g)}, {campusName(db, g.campusId)}</dd></div>
+                      <div><dt className="text-slate-500">PAT</dt><dd>{userName(db, g.patId)}{responsiblePat(db, g) !== g.patId && `, covered by ${userName(db, responsiblePat(db, g))}`}</dd></div>
+                    </dl>
+                  ) : (
+                    <p className="text-sm text-slate-500">Not in a group.</p>
+                  )}
+                </Card>
+                <Card title="Risk factors" className="lg:col-span-3"><FactorList studentId={s.id} /></Card>
+                <Card title="Latest activity" className="lg:col-span-3" actions={<button type="button" className="text-sm text-brand-600 hover:underline" onClick={() => setParams({ tab: 'record' })}>Everything by date</button>}><StudentRecord studentId={s.id} /></Card>
+              </>
             )}
-          </Card>
-          <RetentionPanel studentId={s.id} />
-          <Card title="Missed submissions" className="lg:col-span-3"><StudentNonSubmissions studentId={s.id} /></Card>
-          <Card title="LSA" className="lg:col-span-3"><StudentLsas studentId={s.id} /></Card>
-          <WellbeingPanel studentId={s.id} />
-          <ContactHistory studentId={s.id} />
-        </div>
+            {tab === 'contact' && <ContactHistory studentId={s.id} />}
+            {tab === 'risk' && (
+              <>
+                <Card title="Risk factors" className="lg:col-span-3"><FactorList studentId={s.id} /></Card>
+                <ResultPanel studentId={s.id} />
+                <RetentionPanel studentId={s.id} />
+              </>
+            )}
+            {tab === 'support' && (
+              <>
+                <SupportPanel studentId={s.id} />
+                <Card title="Missed submissions" className="lg:col-span-3"><StudentNonSubmissions studentId={s.id} /></Card>
+                <Card title="LSA" className="lg:col-span-3"><StudentLsas studentId={s.id} /></Card>
+                <WellbeingPanel studentId={s.id} />
+              </>
+            )}
+            {tab === 'record' && <Card title="Everything by date" className="lg:col-span-3"><StudentRecord studentId={s.id} /></Card>}
+          </div>
+        </>
       )}
     </div>
+  )
+}
+
+/** The main facts about a student in one row of tiles. */
+function Snapshot({ studentId }: { studentId: string }) {
+  const { db } = useDb()
+  const x = studentSnapshot(db, studentId)
+  const tiles: [string, string, boolean][] = [
+    ['Risk', x.risk.label, x.risk.level !== 'none'],
+    ['Overall attendance', x.attendance === null ? 'No data' : `${x.attendance}%`, (x.attendance ?? 100) < 65],
+    ['Weeks absent in a row', x.weeksAbsent ? String(x.weeksAbsent) : 'None', x.weeksAbsent >= 2],
+    ['Last contact', x.lastContactAt ? fmtDate(x.lastContactAt) : 'Never', !x.lastContactAt],
+    ['Missed submissions', x.missedSubmissions ? String(x.missedSubmissions) : 'None', x.missedSubmissions > 0],
+    ['Wellbeing', x.wellbeing, false],
+    ['LSA', x.lsa, x.lsa === 'Follow-up late'],
+    ['Student Finance', x.finance, x.finance !== 'Nothing outstanding'],
+  ]
+  return (
+    <dl className="mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 shadow-sm sm:grid-cols-4" data-tour="snapshot">
+      {tiles.map(([k, v, alert]) => (
+        <div key={k} className="bg-white px-4 py-3">
+          <dt className="text-sm text-slate-600">{k}</dt>
+          <dd className={cx('mt-0.5 font-semibold', alert && 'text-rose-600')}>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function ResultPanel({ studentId }: { studentId: string }) {
+  const { db, me } = useDb()
+  const [open, setOpen] = useState(false)
+  const r = latestResult(db, studentId)
+  if (!r && !(me && canRecordResult(me))) return null
+  return (
+    <Card title="Retention result" className="lg:col-span-3" actions={me && canRecordResult(me) && <Button variant="secondary" data-tour="record-result" onClick={() => setOpen(true)}>Record result</Button>}>
+      {r ? <p className="text-sm"><Badge tone={r.outcome === 'retained' ? 'green' : r.outcome === 'withdrawn' ? 'red' : 'amber'}>{RETENTION_OUTCOME_LABEL[r.outcome]}</Badge> <span className="ml-2">{fmtDate(r.date)}. {r.reason}</span></p> : <p className="text-sm text-slate-500">Not recorded yet. The student is still being followed up.</p>}
+      {open && <ResultModal studentId={studentId} onClose={() => setOpen(false)} />}
+    </Card>
+  )
+}
+
+function SupportPanel({ studentId }: { studentId: string }) {
+  const { db } = useDb()
+  const [adding, setAdding] = useState<'support' | 'referral' | 'sfe' | null>(null)
+  const rows = db.supportRecords.filter((r) => r.studentId === studentId).sort((a, b) => b.offeredOn.localeCompare(a.offeredOn))
+  const sfe = db.sfeCases.filter((r) => r.studentId === studentId)
+  return (
+    <>
+      <Card
+        title="Support and referrals"
+        className="lg:col-span-3"
+        actions={<div className="flex gap-2"><Button variant="secondary" onClick={() => setAdding('support')}>Record support</Button><Button data-tour="refer" onClick={() => setAdding('referral')}>Refer to a department</Button></div>}
+      >
+        <SupportTable rows={rows} />
+      </Card>
+      <Card title="Student Finance" className="lg:col-span-3" actions={<Button variant="secondary" onClick={() => setAdding('sfe')}>Add follow-up</Button>}><SfeTable rows={sfe} /></Card>
+      {(adding === 'support' || adding === 'referral') && <SupportModal studentId={studentId} initialType={adding === 'referral' ? 'referral' : 'one_to_one'} onClose={() => setAdding(null)} />}
+      {adding === 'sfe' && <SfeModal studentId={studentId} onClose={() => setAdding(null)} />}
+    </>
   )
 }
 
@@ -120,6 +223,11 @@ function EditStudent({ student, onDone }: { student: Student; onDone: () => void
           <Field label="Group">
             <Select id="student-group" value={f.groupId} onChange={(e) => set('groupId', e.target.value)}>
               {db.groups.map((g) => <option key={g.id} value={g.id}>{g.code}</option>)}
+            </Select>
+          </Field>
+          <Field label="New or returning" hint="For this intake">
+            <Select id="student-entry" value={f.entry ?? 'new'} onChange={(e) => set('entry', e.target.value as StudentEntry)}>
+              {(Object.keys(ENTRY_LABEL) as StudentEntry[]).map((k) => <option key={k} value={k}>{ENTRY_LABEL[k]}</option>)}
             </Select>
           </Field>
           <Field label="Status">

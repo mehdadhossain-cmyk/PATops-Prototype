@@ -42,7 +42,7 @@ export function CycleStrip({ c }: { c: WellbeingCase }) {
         return (
           <span
             key={cy.index}
-            title={`Fortnight ${cy.index + 1} · due ${fmtDate(cy.due)} · ${label}${cy.meeting?.outcome === 'no_show' ? ' (student did not attend)' : ''}`}
+            title={`Fortnight ${cy.index + 1}, due ${fmtDate(cy.due)}, ${label}${cy.meeting?.outcome === 'no_show' ? ' (student did not attend)' : ''}`}
             className={cx('inline-flex h-6 min-w-6 items-center justify-center rounded px-1 text-[11px] font-semibold tabular-nums', cls)}
           >
             {cy.meeting?.outcome === 'no_show' ? '✕' : cy.index + 1}
@@ -179,7 +179,7 @@ function RecordMeetingModal({ c, onClose }: { c: WellbeingCase; onClose: () => v
   const student = db.students.find((s) => s.id === c.studentId)
 
   return (
-    <Modal open title={`Wellbeing meeting · fortnight ${cycle + 1}`} onClose={onClose}>
+    <Modal open title={`Wellbeing meeting: fortnight ${cycle + 1}`} onClose={onClose}>
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -322,7 +322,7 @@ export function CaseDetail({ c }: { c: WellbeingCase }) {
       {c.planStart && (
         <>
           <div>
-            <div className="mb-1.5 text-xs font-medium tracking-wide text-slate-500 uppercase">Fortnightly meetings</div>
+            <div className="mb-1.5 text-xs font-medium text-slate-500">Fortnightly meetings</div>
             <CycleStrip c={c} />
           </div>
           {meetings.length > 0 && (
@@ -330,7 +330,7 @@ export function CaseDetail({ c }: { c: WellbeingCase }) {
               {meetings.map((m) => (
                 <li key={m.id} className="flex flex-wrap justify-between gap-2 py-1.5">
                   <span>
-                    Fortnight {m.cycle + 1} · {fmtDateTime(m.heldAt)} · {m.outcome === 'held' ? `held${m.recorded ? ', recorded' : ''}` : 'student did not attend'}
+                    Fortnight {m.cycle + 1}, {fmtDateTime(m.heldAt)}, {m.outcome === 'held' ? `held${m.recorded ? ', recorded' : ''}` : 'student did not attend'}
                   </span>
                   <span className={m.loggedAt ? 'text-emerald-700' : 'text-amber-700'}>{m.loggedAt ? `Logged ${fmtDate(m.loggedAt)}` : 'Not yet logged'}</span>
                 </li>

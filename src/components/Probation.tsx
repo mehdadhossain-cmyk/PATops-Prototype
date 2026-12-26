@@ -22,12 +22,12 @@ export function ProbationTimeline({ row }: { row: ProbationRow }) {
     { label: 'Started', detail: fmtDate(u.startDate), state: u.startDate <= today ? 'done' : 'todo' },
     {
       label: p.extendedTo ? 'Probation ends (extended)' : `Probation ends (${PROBATION_MONTHS} months)`,
-      detail: `${fmtDate(end)}${p.extendedTo ? ` · was ${fmtDate(standardEnd(u))}` : ''}`,
+      detail: `${fmtDate(end)}${p.extendedTo ? `, was ${fmtDate(standardEnd(u))}` : ''}`,
       state: end <= today ? 'done' : status === 'due_soon' ? 'current' : 'todo',
     },
     {
       label: 'Manager decision',
-      detail: p.outcome ? `${PROBATION_OUTCOME_LABEL[p.outcome]} · ${fmtDate(p.decidedAt)} by ${userName(db, p.decidedBy)}` : status === 'awaiting_decision' ? `Due since ${fmtDate(end)}` : 'Not yet',
+      detail: p.outcome ? `${PROBATION_OUTCOME_LABEL[p.outcome]}, ${fmtDate(p.decidedAt)} by ${userName(db, p.decidedBy)}` : status === 'awaiting_decision' ? `Due since ${fmtDate(end)}` : 'Not yet',
       state: p.outcome === 'not_passed' ? 'bad' : p.outcome ? 'done' : status === 'awaiting_decision' || status === 'due_soon' ? 'current' : 'todo',
     },
     {
@@ -154,7 +154,7 @@ export function ProbationCard({ user }: { user: User }) {
       {p.events.length > 0 && (
         <ul className="mt-4 space-y-1 border-t border-slate-100 pt-3 text-xs text-slate-600">
           {p.events.slice().reverse().map((e, i) => (
-            <li key={i} className="flex gap-3"><span className="w-28 shrink-0 text-slate-400">{fmtDateTime(e.at)}</span><span>{e.text} <span className="text-slate-400">· {userName(db, e.by)}</span></span></li>
+            <li key={i} className="flex gap-3"><span className="w-28 shrink-0 text-slate-400">{fmtDateTime(e.at)}</span><span>{e.text} <span className="text-slate-400">{userName(db, e.by)}</span></span></li>
           ))}
         </ul>
       )}

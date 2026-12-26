@@ -242,7 +242,7 @@ export function CommEntry({ c, showStudent = true, showAuthor = true }: { c: Com
           )}
           <span className="text-slate-500">
             {channelsLabel(c)}
-            {c.kind === 'individual' && ` · ${c.direction === 'outbound' ? 'outgoing' : 'incoming'}`}
+            {c.kind === 'individual' && `, ${c.direction === 'outbound' ? 'outgoing' : 'incoming'}`}
           </span>
           {c.kind === 'individual' && <Badge>{REASON_LABEL[c.reason]}</Badge>}
           {c.kind === 'individual' && c.outcome !== 'reached' && <Badge tone="amber">{OUTCOME_LABEL[c.outcome]}</Badge>}
@@ -294,7 +294,7 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
   }, [message, onDone])
   if (!message) return null
   return (
-    <div className="fixed right-4 bottom-4 z-50 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg" role="status">
+    <div data-toast className="fixed right-4 bottom-4 z-50 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg" role="status">
       ✓ {message}
     </div>
   )

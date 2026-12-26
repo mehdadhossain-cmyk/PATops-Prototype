@@ -38,7 +38,7 @@ export function AuditIndexPage() {
               <li key={u.id}>
                 <Link to={`/audit/${u.id}`} className="flex items-center gap-3 py-2.5 hover:bg-slate-50">
                   <Avatar name={u.name} size="sm" />
-                  <span className="flex-1"><span className="block font-medium">{u.name}</span><span className="text-xs text-slate-500">{campusName(db, u.campusId)} · {u.email}</span></span>
+                  <span className="flex-1"><span className="block font-medium">{u.name}</span><span className="text-xs text-slate-500">{campusName(db, u.campusId)}, {u.email}</span></span>
                   <RoleBadge role={u.role} />
                   <span className="text-sm text-brand-600">Open audit pack →</span>
                 </Link>
@@ -81,8 +81,8 @@ export function AuditPackPage() {
       </div>
       <div className="print:hidden">
         <PageHeader
-          title={`Audit pack · ${target.name}`}
-          subtitle={<span className="flex flex-wrap items-center gap-2"><RoleBadge role={target.role} /><StaffStatusBadge status={target.status} /> {campusName(db, target.campusId)} · {total} records in {pack.sections.length} sections</span>}
+          title={`Audit pack: ${target.name}`}
+          subtitle={<span className="flex flex-wrap items-center gap-2"><RoleBadge role={target.role} /><StaffStatusBadge status={target.status} /> {campusName(db, target.campusId)}, {total} records in {pack.sections.length} sections</span>}
         />
         <Card className="mb-5">
           <div className="flex flex-wrap items-end gap-4">
@@ -123,9 +123,9 @@ function ReportView({ pack }: { pack: ReturnType<typeof buildAuditPack> }) {
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm print:border-0 print:p-0 print:shadow-none">
       <header className="mb-5 border-b-4 border-brand-700 pb-3">
-        <div className="text-xs font-semibold tracking-widest text-brand-700 uppercase">PAT team · PATops audit pack</div>
+        <div className="text-xs font-semibold text-brand-700">PATops record of work</div>
         <h1 className="text-2xl font-semibold">{pack.person.name}</h1>
-        <div className="text-sm text-slate-500">{rangeLabel(pack.range)} · generated {fmtStamp(pack.generatedAt)} by {userName(db, pack.generatedBy)}</div>
+        <div className="text-sm text-slate-500">{rangeLabel(pack.range)}, generated {fmtStamp(pack.generatedAt)} by {userName(db, pack.generatedBy)}</div>
         <div className="mt-2 rounded-md border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs text-orange-800">Contains personal data about staff and students. Handle and store under your organisation's data protection policy.</div>
       </header>
       <dl className="mb-4 grid gap-x-8 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
@@ -136,7 +136,7 @@ function ReportView({ pack }: { pack: ReturnType<typeof buildAuditPack> }) {
       <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {pack.summary.map((s) => (
           <div key={s.label} className="rounded-lg border border-slate-200 px-3 py-2">
-            <div className="text-[11px] tracking-wide text-slate-500 uppercase">{s.label}</div>
+            <div className="text-[11px] text-slate-500">{s.label}</div>
             <div className="text-lg font-semibold tabular-nums">{s.value}</div>
           </div>
         ))}

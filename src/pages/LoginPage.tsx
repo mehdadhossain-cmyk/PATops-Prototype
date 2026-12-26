@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Avatar, Badge, ConfirmButton, Input } from '../components/ui'
 import { campusName } from '../data/logic'
 import { ROLE_LABEL, type Role } from '../data/types'
@@ -31,7 +32,7 @@ export function LoginPage() {
         <div className="mb-8 text-center text-white">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-white/15 text-2xl font-bold">P</div>
           <h1 className="text-3xl font-semibold">PATops</h1>
-          <p className="mt-1 text-brand-100">All-in-one workspace for the PAT team · prototype</p>
+          <p className="mt-1 text-brand-100">One place for the PAT team. Demo with made-up data.</p>
         </div>
 
         <div className="rounded-2xl bg-white p-6 shadow-xl">
@@ -43,16 +44,16 @@ export function LoginPage() {
             <Input placeholder="Search name or campus…" value={query} onChange={(e) => setQuery(e.target.value)} className="max-w-xs" />
           </div>
 
-          <div className="mb-5 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-            <strong>Suggested walkthrough:</strong> sign in as <em>Connor Doyle</em> (invited, set up profile), then <em>Adam Clarke</em>{' '}
-            (doing training), then <em>Jordan Hayes</em> (Master Owner) to see probation, admin access and manager notes. PAT Admins each have different access.
-          </div>
+          <Link to="/demo" className="mb-5 flex items-center justify-between gap-4 rounded-lg bg-brand-50 p-4 text-sm text-brand-900 hover:bg-brand-100">
+            <span><strong>New here? Follow a guided journey.</strong> Six short walkthroughs, about two minutes each.</span>
+            <span className="font-medium whitespace-nowrap text-brand-700">See the journeys</span>
+          </Link>
 
           <div className="space-y-5">
             {groups.map(({ role, users }) =>
               users.length === 0 ? null : (
                 <div key={role}>
-                  <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <div className="mb-2 text-xs font-semibold text-slate-500">
                     {ROLE_LABEL[role]} <span className="text-slate-400">({users.length})</span>
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

@@ -28,6 +28,14 @@ import { ImportPage } from './pages/ImportPage'
 import { IntakesPage } from './pages/IntakesPage'
 import { StudentDetailPage } from './pages/StudentDetailPage'
 import { StudentsPage } from './pages/StudentsPage'
+import { AbsentPage } from './pages/AbsentPage'
+import { CoverPage } from './pages/CoverPage'
+import { JourneysPage } from './pages/JourneysPage'
+import { KpiPage } from './pages/KpiPage'
+import { SessionsPage } from './pages/SessionsPage'
+import { StudentReportPage } from './pages/StudentReportPage'
+import { SupportPage } from './pages/SupportPage'
+import { JourneyProvider } from './demo/JourneyGuide'
 import { DbProvider, useDb } from './store/db'
 
 /** Remount the module page per module so quiz state resets between modules. */
@@ -38,7 +46,7 @@ function KeyedModulePage() {
 
 function AppRoutes() {
   const { me } = useDb()
-  if (!me) return <LoginPage />
+  if (!me) return <Routes><Route path="demo" element={<JourneysPage standalone />} /><Route path="*" element={<LoginPage />} /></Routes>
   // Invited users are sent straight to profile setup on first sign-in.
   const firstRun = me.status === 'invited'
   const staff = canViewStaff(me.role)
@@ -65,6 +73,13 @@ function AppRoutes() {
         {can(me, 'allocation') && <Route path="allocation/:id" element={<AllocationBoardPage />} />}
         <Route path="audit/:id" element={<AuditPackPage />} />
         {can(me, 'attendance') && <Route path="attendance" element={<AttendancePage />} />}
+        <Route path="absent" element={<AbsentPage />} />
+        <Route path="support" element={<SupportPage />} />
+        <Route path="cover" element={<CoverPage />} />
+        <Route path="kpis" element={<KpiPage />} />
+        <Route path="sessions" element={<SessionsPage />} />
+        <Route path="demo" element={<JourneysPage />} />
+        <Route path="students/:id/report" element={<StudentReportPage />} />
         <Route path="students/:id" element={<StudentDetailPage />} />
         {staff && <Route path="intakes" element={<IntakesPage />} />}
         {can(me, 'academic') && <Route path="import" element={<ImportPage />} />}
@@ -84,7 +99,7 @@ export default function App() {
   return (
     <DbProvider>
       <HashRouter>
-        <AppRoutes />
+        <JourneyProvider><AppRoutes /></JourneyProvider>
       </HashRouter>
     </DbProvider>
   )

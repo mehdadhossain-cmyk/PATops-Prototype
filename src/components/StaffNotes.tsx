@@ -44,7 +44,7 @@ export function StaffNotesCard({ user }: { user: User }) {
                 <>
                   <p className="whitespace-pre-wrap text-slate-800">{n.text}</p>
                   <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-400">
-                    <span>{fmtDateTime(n.at)} · {userName(db, n.authorId)}{n.editedAt && ` · edited ${fmtDateTime(n.editedAt)}`}</span>
+                    <span>{fmtDateTime(n.at)}, {userName(db, n.authorId)}{n.editedAt && `, edited ${fmtDateTime(n.editedAt)}`}</span>
                     {n.authorId === me?.id && (
                       <>
                         <button className="text-brand-600 hover:underline" onClick={() => { setEditing(n.id); setDraft(n.text) }}>Edit</button>

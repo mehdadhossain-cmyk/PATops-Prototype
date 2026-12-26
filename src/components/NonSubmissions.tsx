@@ -48,11 +48,11 @@ export function FollowUpEditor({ item, onDone }: { item: NonSubmission; onDone: 
           Add to call log
           <Select id={`ns-channel-${item.id}`} value={channel} onChange={(e) => setChannel(e.target.value as Channel | '')} className="mt-1">
             <option value="">No</option>
-            <option value="phone">Yes · phone call</option>
-            <option value="whatsapp">Yes · WhatsApp</option>
-            <option value="email">Yes · email</option>
-            <option value="sms">Yes · text</option>
-            <option value="in_person">Yes · in person</option>
+            <option value="phone">Yes, phone call</option>
+            <option value="whatsapp">Yes, WhatsApp</option>
+            <option value="email">Yes, email</option>
+            <option value="sms">Yes, text</option>
+            <option value="in_person">Yes, in person</option>
           </Select>
         </label>
       {status === 'will_submit' && (
@@ -85,12 +85,12 @@ export function StudentNonSubmissions({ studentId }: { studentId: string }) {
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-medium">{n.assessment}</span>
               <FollowUpBadge status={n.status} />
-              <span className="text-slate-500">· {p?.name} (due {fmtDate(p?.deadline)})</span>
+              <span className="text-slate-500">{p?.name} (due {fmtDate(p?.deadline)})</span>
               {editing !== n.id && p?.status === 'open' && <button className="ml-auto text-sm text-brand-600 hover:underline" onClick={() => setEditing(n.id)}>Update</button>}
             </div>
             {n.note && <p className="mt-0.5 text-sm text-slate-600">{n.note}</p>}
             <p className="text-xs text-slate-400">
-              {n.expectedDate && `Expected ${fmtDate(n.expectedDate)} · `}
+              {n.expectedDate && `Expected ${fmtDate(n.expectedDate)}, `}
               {n.updatedAt ? `Updated ${fmtDateTime(n.updatedAt)} by ${userName(db, n.updatedBy)}` : 'Not followed up yet'}
             </p>
             {editing === n.id && <div className="mt-2"><FollowUpEditor item={n} onDone={() => setEditing(null)} /></div>}

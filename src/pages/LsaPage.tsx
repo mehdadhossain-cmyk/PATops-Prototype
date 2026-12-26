@@ -133,7 +133,7 @@ function Records({ lsas, onEdit }: { lsas: Lsa[]; onEdit: (l: Lsa) => void }) {
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+            <thead className="text-left text-xs text-slate-500">
               <tr className="border-b border-slate-100">
                 <th className="py-2 pr-3">Student ID</th>
                 <th className="py-2 pr-3">Student name</th>
@@ -200,7 +200,7 @@ function ByPat({ lsas }: { lsas: Lsa[] }) {
     <Card>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+          <thead className="text-left text-xs text-slate-500">
             <tr className="border-b border-slate-100"><th className="py-2 pr-4">PAT</th><th className="py-2 pr-4 text-right">Active</th><th className="py-2 pr-4 text-right">Follow-up overdue</th><th className="py-2 pr-4 text-right">Due in {LSA_DUE_SOON_DAYS} days</th><th className="py-2 pr-4 text-right">Ended</th></tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -280,7 +280,7 @@ function Upload({ onDone }: { onDone: () => void }) {
                         <td className="py-1.5 pr-4">{r.label}</td>
                         <td className="py-1.5 pr-4">{r.action === 'create' ? <Badge tone="green">New</Badge> : r.action === 'update' ? <Badge tone="blue">Update</Badge> : <Badge tone="red">Skip</Badge>}</td>
                         <td className="py-1.5 pr-4 text-xs">
-                          {r.data && <div className="text-slate-500">Start {fmtDate(r.data.startDate)}{r.data.endDate && ` · end ${fmtDate(r.data.endDate)}`}{r.data.nextFollowUp && ` · follow-up ${fmtDate(r.data.nextFollowUp)}`}</div>}
+                          {r.data && <div className="text-slate-500">Start {fmtDate(r.data.startDate)}{r.data.endDate && `, end ${fmtDate(r.data.endDate)}`}{r.data.nextFollowUp && `, follow-up ${fmtDate(r.data.nextFollowUp)}`}</div>}
                           {r.errors.map((e) => <div key={e} className="text-rose-700">✕ {e}</div>)}
                           {r.warnings.map((w) => <div key={w} className="text-amber-700">⚠ {w}</div>)}
                         </td>

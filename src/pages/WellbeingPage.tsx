@@ -117,8 +117,8 @@ function ActionList({ actions, showPat }: { actions: WellbeingAction[]; showPat:
               <div className="w-36 shrink-0"><Badge tone={actionTone[a.kind]}>{actionTitle[a.kind]}</Badge></div>
               <div className="min-w-0 flex-1">
                 <Link to={`/students/${s.id}`} className="font-medium hover:text-brand-600">{studentName(s)}</Link>
-                {showPat && <span className="text-sm text-slate-500"> · PAT {userName(db, casePatId(db, c))}</span>}
-                <div className="text-sm text-slate-600">{a.label} · {fmtDate(a.date)}</div>
+                {showPat && <span className="text-sm text-slate-500">, PAT {userName(db, casePatId(db, c))}</span>}
+                <div className="text-sm text-slate-600">{a.label}, {fmtDate(a.date)}</div>
               </div>
               <CaseActionButtons c={c} compact />
             </li>
@@ -137,7 +137,7 @@ function CaseTable({ cases, showPat }: { cases: WellbeingCase[]; showPat: boolea
     <Card>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+          <thead className="text-left text-xs text-slate-500">
             <tr className="border-b border-slate-100">
               <th className="py-2 pr-4">Student</th>
               {showPat && <th className="py-2 pr-4">PAT</th>}
@@ -198,7 +198,7 @@ function ByPat({ cases }: { cases: WellbeingCase[] }) {
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+            <thead className="text-left text-xs text-slate-500">
               <tr className="border-b border-slate-100">
                 <th className="py-2 pr-4">PAT</th>
                 <th className="py-2 pr-4 text-right">On a plan</th>

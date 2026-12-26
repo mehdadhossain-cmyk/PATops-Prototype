@@ -6,7 +6,8 @@ import { ProbationCard } from '../components/Probation'
 import { StaffNotesCard } from '../components/StaffNotes'
 import { WorkPatternCard } from '../components/WorkPattern'
 import { hasProbation } from '../data/probation'
-import { PAT_LEVEL_LABEL, PAT_LEVELS, type PatLevel } from '../data/types'
+import { sessionsFor, SIGN_OFF_LABEL, signOffState } from '../data/sessions'
+import { PAT_LEVEL_LABEL, PAT_LEVELS, type PatLevel, type User } from '../data/types'
 import {
   activeModules,
   campusName,
@@ -60,7 +61,7 @@ export function StaffDetailPage() {
         title={u.name}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
-            <RoleBadge role={u.role} /> <LevelBadge level={u.level} /> <StaffStatusBadge status={u.status} /> {u.email} · {campusName(db, u.campusId)}
+            <RoleBadge role={u.role} /> <LevelBadge level={u.level} /> <StaffStatusBadge status={u.status} /> {u.email}, {campusName(db, u.campusId)}
           </span>
         }
         actions={
@@ -93,7 +94,10 @@ export function StaffDetailPage() {
             </div>
           </div>
           <dl className="space-y-2 text-sm">
-            <Row k="Phone" v={u.phone || '—'} />
+            <Row k="Work email" v={u.email} />
+            <Row k="Office phone" v={u.officePhone || 'None'} />
+            <Row k="Mobile" v={u.phone || 'None'} />
+            {u.role === 'pat' && <Row k="PAT Lead" v={db.users.find((x) => x.role === 'lead' && x.campusId === u.campusId && x.status === 'active')?.name ?? 'None'} />}
             {u.role === 'pat' && (
               <Row
                 k="PAT level"
@@ -105,7 +109,7 @@ export function StaffDetailPage() {
                 ) : <LevelBadge level={u.level} />}
               />
             )}
-            <Row k="Emergency contact" v={u.emergencyContact ? `${u.emergencyContact.name} (${u.emergencyContact.relationship || 'n/a'}) · ${u.emergencyContact.phone}` : '—'} />
+            <Row k="Emergency contact" v={u.emergencyContact ? `${u.emergencyContact.name} (${u.emergencyContact.relationship || 'n/a'}), ${u.emergencyContact.phone}` : '—'} />
             {u.bio && <Row k="Bio" v={u.bio} />}
           </dl>
         </Card>
@@ -126,7 +130,7 @@ export function StaffDetailPage() {
               <Card title="Training record">
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+                    <thead className="text-left text-xs text-slate-500">
                       <tr className="border-b border-slate-100">
                         <th className="py-2 pr-3">Module</th>
                         <th className="py-2 pr-3">Due</th>
@@ -164,7 +168,7 @@ export function StaffDetailPage() {
             return (
               <Card title="Call log" actions={<Link to={`/call-log?pat=${u.id}`} className="text-sm text-brand-600 hover:underline">Open call log</Link>}>
                 <div className="grid gap-4 sm:grid-cols-4">
-                  <Stat label={`Reached · ${CONTACT_GAP_DAYS}d`} value={`${s.coverage}%`} tone={s.coverage >= 70 ? 'good' : s.coverage >= 40 ? 'warn' : 'bad'} hint={`${s.reached30}/${s.students} students`} />
+                  <Stat label={`Reached in ${CONTACT_GAP_DAYS} days`} value={`${s.coverage}%`} tone={s.coverage >= 70 ? 'good' : s.coverage >= 40 ? 'warn' : 'bad'} hint={`${s.reached30}/${s.students} students`} />
                   <Stat label="Contacts 7d" value={s.contacts7} />
                   <Stat label="Announcements" value={s.announcements30} hint={`last ${CONTACT_GAP_DAYS} days`} />
                   <Stat label="Overdue follow-ups" value={s.overdueFollowUps} tone={s.overdueFollowUps ? 'bad' : 'good'} />
@@ -174,7 +178,7 @@ export function StaffDetailPage() {
                   const overdue = mine.filter((l) => lsaStatus(l) === 'follow_up_overdue').length
                   return mine.length ? (
                     <p className="mt-3 text-sm text-slate-600">
-                      <Link to="/lsa" className="font-medium text-brand-600 hover:underline">LSAs</Link>: {mine.filter((l) => lsaStatus(l) !== 'ended').length} active ·{' '}
+                      <Link to="/lsa" className="font-medium text-brand-600 hover:underline">LSAs</Link>: {mine.filter((l) => lsaStatus(l) !== 'ended').length} active,{' '}
                       <span className={overdue ? 'text-rose-600' : ''}>{overdue} follow-ups overdue</span>
                     </p>
                   ) : null
@@ -183,8 +187,8 @@ export function StaffDetailPage() {
                   const prog = progress(visibleNonSubmissions(db, u, p.id), p)
                   return prog.total ? (
                     <p key={p.id} className="mt-3 text-sm text-slate-600">
-                      <Link to={`/non-submissions?period=${p.id}`} className="font-medium text-brand-600 hover:underline">{p.name}</Link>: {prog.total} missed submissions ·{' '}
-                      {prog.followedUpPct}% followed up · <span className={prog.notContacted ? 'text-rose-600' : ''}>{prog.notContacted} not contacted</span>
+                      <Link to={`/non-submissions?period=${p.id}`} className="font-medium text-brand-600 hover:underline">{p.name}</Link>: {prog.total} missed submissions,{' '}
+                      {prog.followedUpPct}% followed up, <span className={prog.notContacted ? 'text-rose-600' : ''}>{prog.notContacted} not contacted</span>
                     </p>
                   ) : null
                 })}
@@ -192,7 +196,7 @@ export function StaffDetailPage() {
                   const { atRisk } = riskRows(db, u)
                   return (
                     <p className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-600">
-                      <Link to="/at-risk" className="font-medium text-brand-600 hover:underline">At risk</Link>: {atRisk.length} students below {RISK_THRESHOLD}% ·{' '}
+                      <Link to="/at-risk" className="font-medium text-brand-600 hover:underline">At risk</Link>: {atRisk.length} students below {RISK_THRESHOLD}%,{' '}
                       <span className={atRisk.some((r) => r.noRecentAction) ? 'text-rose-600' : ''}>{atRisk.filter((r) => r.noRecentAction).length} with no action in {NO_ACTION_DAYS} days</span>
                     </p>
                   )
@@ -201,8 +205,8 @@ export function StaffDetailPage() {
                   const wb = compliance(db.wellbeingCases.filter((c) => casePatId(db, c) === u.id), db.wellbeingMeetings)
                   return (
                     <p className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-600">
-                      <Link to="/wellbeing" className="font-medium text-brand-600 hover:underline">Wellbeing</Link>: {wb.activePlans} student{wb.activePlans === 1 ? '' : 's'} on a plan ·{' '}
-                      {wb.pastMeetings ? `${wb.percent}% of fortnightly meetings held and logged` : 'no meetings due yet'} · <span className={wb.overdueMeetings ? 'text-rose-600' : ''}>{wb.overdueMeetings} not held</span> · {wb.logsOutstanding} waiting to be logged
+                      <Link to="/wellbeing" className="font-medium text-brand-600 hover:underline">Wellbeing</Link>: {wb.activePlans} student{wb.activePlans === 1 ? '' : 's'} on a plan,{' '}
+                      {wb.pastMeetings ? `${wb.percent}% of fortnightly meetings held and logged` : 'no meetings due yet'}, <span className={wb.overdueMeetings ? 'text-rose-600' : ''}>{wb.overdueMeetings} not held</span>, {wb.logsOutstanding} waiting to be logged
                     </p>
                   )
                 })()}
@@ -211,7 +215,7 @@ export function StaffDetailPage() {
           })()}
           {u.role === 'pat' && can(me, 'allocation') && <AllocationSettings user={u} editable />}
           {u.role === 'pat' && (
-            <Card title={`Groups · ${patStudentCount(db, u.id)} / ${PAT_STUDENT_CAP} students`}>
+            <Card title={`Groups: ${patStudentCount(db, u.id)} / ${PAT_STUDENT_CAP} students`}>
               {patGroups(db, u.id).length === 0 ? (
                 <Empty>No groups allocated.</Empty>
               ) : (
@@ -219,7 +223,7 @@ export function StaffDetailPage() {
                   {patGroups(db, u.id).map((g) => (
                     <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                       <Link to={`/groups/${g.id}`} className="font-mono font-medium text-brand-700 hover:underline">{g.code}</Link>
-                      <span className="text-slate-500">{fmtSchedule(g)} · {groupStudents(db, g.id).length} students</span>
+                      <span className="text-slate-500">{fmtSchedule(g)}, {groupStudents(db, g.id).length} students</span>
                     </li>
                   ))}
                 </ul>
@@ -227,6 +231,7 @@ export function StaffDetailPage() {
             </Card>
           )}
 
+          {u.role === 'pat' && <PatHistory user={u} />}
           <Card title="Activity history">
             {history.length === 0 ? (
               <Empty>No activity recorded in this demo session yet. Actions taken in the app appear here and will form the one-click audit export.</Empty>
@@ -236,7 +241,7 @@ export function StaffDetailPage() {
                   <li key={e.id} className="flex gap-3">
                     <span className="w-32 shrink-0 text-slate-400">{fmtDateTime(e.at)}</span>
                     <span>
-                      {e.message} <span className="text-slate-400">· by {nameOf(e.actorId)}</span>
+                      {e.message} <span className="text-slate-400">by {nameOf(e.actorId)}</span>
                     </span>
                   </li>
                 ))}
@@ -246,6 +251,32 @@ export function StaffDetailPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+/** Groups looked after for a while, and live training sessions attended. */
+function PatHistory({ user }: { user: User }) {
+  const { db } = useDb()
+  const covers = db.tempCovers.filter((c) => c.coverPatId === user.id).sort((a, b) => b.fromDate.localeCompare(a.fromDate))
+  const sessions = sessionsFor(db, user.id)
+  const group = (id: string) => db.groups.find((g) => g.id === id)
+  return (
+    <>
+      <Card title="Groups covered for other PATs">
+        {covers.length === 0 ? <Empty>No temporary cover.</Empty> : (
+          <ul className="divide-y divide-slate-100 text-sm">
+            {covers.map((c) => <li key={c.id} className="flex flex-wrap justify-between gap-2 py-2"><Link to={`/groups/${c.groupId}`} className="font-medium text-brand-700 hover:underline">{group(c.groupId)?.code}</Link><span className="text-slate-600">{fmtDate(c.fromDate)} to {fmtDate(c.toDate)}, for {db.users.find((x) => x.id === group(c.groupId)?.patId)?.name ?? 'no PAT'}</span></li>)}
+          </ul>
+        )}
+      </Card>
+      <div data-tour="staff-sessions"><Card title="Training sessions" actions={<Link to="/sessions" className="text-sm text-brand-600 hover:underline">All sessions</Link>}>
+        {sessions.length === 0 ? <Empty>No sessions yet.</Empty> : (
+          <ul className="divide-y divide-slate-100 text-sm">
+            {sessions.map((s) => <li key={s.id} className="flex flex-wrap justify-between gap-2 py-2"><span>{s.topic}</span><span className="text-slate-600">{fmtDate(s.date)}{s.attendedIds && (s.attendedIds.includes(user.id) ? ', attended' : ', missed')}. {SIGN_OFF_LABEL[signOffState(s, user.id)]}</span></li>)}
+          </ul>
+        )}
+      </Card></div>
+    </>
   )
 }
 

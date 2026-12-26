@@ -64,7 +64,7 @@ export function TasksPage() {
               </button>
             ))}
           </div>
-          {tasks.length === 0 ? <Empty>You're all caught up. ✓</Empty> : <TaskList tasks={tasks.filter((t) => !source || t.source === source)} />}
+          {tasks.length === 0 ? <Empty>You're all caught up. ✓</Empty> : <div data-tour="task-list"><TaskList tasks={tasks.filter((t) => !source || t.source === source)} /></div>}
         </Card>
       )}
       {tab === 'done' && <DoneList />}
@@ -122,7 +122,7 @@ function AssignedByMe() {
                 <div className="min-w-64 flex-1">
                   <button onClick={() => setOpen(open === t.id ? null : t.id)} className="text-left font-medium hover:text-brand-600">{t.title}</button>
                   <div className="text-xs text-slate-500">
-                    By {db.users.find((u) => u.id === t.createdBy)?.name} · {t.assigneeIds.length} people · {t.dueDate ? <span className={cx(late && 'font-medium text-rose-600')}>due {fmtDate(t.dueDate)}</span> : 'no due date'}
+                    By {db.users.find((u) => u.id === t.createdBy)?.name}, {t.assigneeIds.length} people, {t.dueDate ? <span className={cx(late && 'font-medium text-rose-600')}>due {fmtDate(t.dueDate)}</span> : 'no due date'}
                   </div>
                 </div>
                 <div className="w-56">

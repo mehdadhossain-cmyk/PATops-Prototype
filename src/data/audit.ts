@@ -206,11 +206,11 @@ export function buildAuditPack(db: DbState, userId: string, range: AuditRange, g
       ['Email', u.email],
       ['Status', u.status],
       ['Start date', fmtDate(u.startDate)],
-      ['Shift / work days', `${u.shift ?? '—'} · ${u.workDays.join(', ') || '—'}`],
+      ['Shift / work days', `${u.shift ?? '—'}, ${u.workDays.join(', ') || '—'}`],
     ],
     summary: [
       { label: 'Training complete', value: `${t.completed}/${t.required}` },
-      { label: 'Groups · students', value: `${myGroups.length} · ${stats.students}` },
+      { label: 'Groups / students', value: `${myGroups.length} / ${stats.students}` },
       { label: 'Call log entries', value: String(comms.length) },
       { label: 'Wellbeing cases', value: String(cases.length) },
       { label: 'Retention notes', value: String(notes.length) },

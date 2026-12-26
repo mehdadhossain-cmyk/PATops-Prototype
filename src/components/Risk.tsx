@@ -66,7 +66,7 @@ export function RetentionPanel({ studentId }: { studentId: string }) {
       <div className="mb-4 flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm">
         <span>Overall attendance: <AttendanceValue value={att.current} change={att.change} /></span>
         {att.weekEnding && <span className="text-slate-500">as of week ending {fmtDate(att.weekEnding)}</span>}
-        {att.atRisk && <span className="font-medium text-rose-600">⚠ At risk · {att.weeksBelow} week{att.weeksBelow === 1 ? '' : 's'} below {RISK_THRESHOLD}%</span>}
+        {att.atRisk && <span className="font-medium text-rose-600">⚠ At risk, {att.weeksBelow} week{att.weeksBelow === 1 ? '' : 's'} below {RISK_THRESHOLD}%</span>}
       </div>
       <AttendanceChart history={att.history} intakeStart={intake?.startDate ?? null} />
 
@@ -83,7 +83,7 @@ export function RetentionPanel({ studentId }: { studentId: string }) {
                     <span className="absolute top-1 -left-[26px] h-3 w-3 rounded-full border-2 border-white bg-brand-600" />
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                       <span>{fmtDateTime(it.n.at)}</span>
-                      <span>· {userName(db, it.n.authorId)} ({ROLE_LABEL[db.users.find((u) => u.id === it.n.authorId)?.role ?? 'pat']})</span>
+                      <span>{userName(db, it.n.authorId)} ({ROLE_LABEL[db.users.find((u) => u.id === it.n.authorId)?.role ?? 'pat']})</span>
                       {it.n.stage && <StageBadge stage={it.n.stage} />}
                     </div>
                     <p className="mt-0.5 text-sm text-slate-800">{it.n.text}</p>
@@ -92,8 +92,8 @@ export function RetentionPanel({ studentId }: { studentId: string }) {
                   <li key={it.c.id} className="relative">
                     <span className="absolute top-1 -left-[26px] h-3 w-3 rounded-full border-2 border-white bg-slate-300" />
                     <div className="text-xs text-slate-500">
-                      {fmtDateTime(it.c.at)} · {it.c.channels.map((x) => CHANNEL_ICON[x]).join('')} {channelsLabel(it.c)} · {REASON_LABEL[it.c.reason]}
-                      {it.c.outcome !== 'reached' && ` · ${OUTCOME_LABEL[it.c.outcome]}`} · {userName(db, it.c.authorId)} (call log)
+                      {fmtDateTime(it.c.at)}, {it.c.channels.map((x) => CHANNEL_ICON[x]).join('')} {channelsLabel(it.c)}, {REASON_LABEL[it.c.reason]}
+                      {it.c.outcome !== 'reached' && `, ${OUTCOME_LABEL[it.c.outcome]}`}, {userName(db, it.c.authorId)} (call log)
                     </div>
                     <p className="mt-0.5 text-sm text-slate-600">{it.c.summary}</p>
                   </li>
@@ -103,6 +103,7 @@ export function RetentionPanel({ studentId }: { studentId: string }) {
           )}
         </div>
         <form
+          data-tour="risk-note-form"
           className="space-y-3 lg:col-span-2"
           onSubmit={(e) => {
             e.preventDefault()

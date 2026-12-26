@@ -31,7 +31,7 @@ export function GroupModal({ group, intakeId, onClose, onSaved }: { group?: Grou
   }
 
   return (
-    <Modal open title={group ? `Edit group · ${group.code}` : 'New group'} onClose={onClose} wide>
+    <Modal open title={group ? `Edit group: ${group.code}` : 'New group'} onClose={onClose} wide>
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -85,7 +85,7 @@ export function GroupModal({ group, intakeId, onClose, onSaved }: { group?: Grou
           <Field label="Room (optional)"><Input id="group-room" value={f.room} onChange={(e) => setF({ ...f, room: e.target.value })} /></Field>
           <Field label="Expected students (optional)" hint="Used for allocation until students are imported"><Input id="group-expected" type="number" min={0} value={f.expected} onChange={(e) => setF({ ...f, expected: e.target.value })} /></Field>
         </div>
-        <Field label="Class sessions" group hint="Morning 09:00–13:00 · Afternoon 13:00–17:00 · Evening 17:00–21:00">
+        <Field label="Class sessions" group hint="Morning 09:00–13:00, Afternoon 13:00–17:00, Evening 17:00–21:00">
           <div className="overflow-x-auto">
             <table className="text-sm">
               <thead>

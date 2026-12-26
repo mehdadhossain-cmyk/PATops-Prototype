@@ -49,6 +49,7 @@ The sign-in screen lets you pick any seeded user to see the app from their point
 | 10 | **One-click audit export** of a PAT's full history (report + spreadsheet) | ✅ Done |
 | 11 | **PAT allocation**: sheet import, drag-and-drop board with live rule checks, auto-allocate, drafts and publish | ✅ Done |
 | 12 | **Feedback round 1**: roles & admin access, PAT levels, probation, manager notes, group CRUD, task edits, multi-channel call log | ✅ Done |
+| 13 | **PAT team requirements**: absence contact list, support and referrals, temporary cover, KPI dashboard, training sign-off, full student record, guided journeys | ✅ Done |
 
 ## Step 1: what you can test
 
@@ -350,3 +351,24 @@ src/components/*    layout and UI kit
 
 The store is the only place that touches persistence. To make this a real product,
 replace it with API calls (e.g. Supabase / Postgres) without changing the pages.
+
+## Step 13: what you can test
+
+Open **Guided journeys** from the sign-in page or the header. Each one signs in as the right person and shows what to press.
+
+| Journey | Signs in as | Shows |
+|---|---|---|
+| See everything about one student | PAT | Summary, support, everything by date, full report as PDF or Excel |
+| Contact an absent student on time | PAT | The daily contact list, and how a saved contact completes it |
+| Arrange cover when a PAT is away | PAT Lead, then the covering PAT | Late contacts, leave without cover, access for set dates |
+| Help a student at risk | PAT Admin | Risk factors with dates, referral, PAT Admin comment, retention result |
+| Check KPIs and change a target | PAT Manager | Results against targets, campuses side by side, target history |
+| Sign off a training session | PAT Admin, then PAT | Attendance, sign-off, reminders |
+
+Rules used:
+
+- Contact is due the same day or by the end of the next working day (Monday to Friday, not bank holidays). Authorised absence and cancelled classes do not count. Registers nobody has marked are listed separately.
+- A student is at risk when term attendance is below 65%, they are absent two or more weeks in a row, or staff have recorded an open risk factor.
+- KPI targets and the risk factor list are **examples** until management confirms them.
+
+Not in the demo: file attachments, automatic email reports, a live link to EBS and real sign-in.

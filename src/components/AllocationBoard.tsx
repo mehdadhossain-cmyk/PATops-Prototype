@@ -187,7 +187,7 @@ export function AllocationBoard({ draft }: { draft: AllocationDraft }) {
                 {[...problems.entries()].map(([gid, why]) => (
                   <li key={gid}>
                     <button className="font-mono text-rose-700 hover:underline" onClick={() => setActive(gid)}>{db.groups.find((g) => g.id === gid)?.code}</button>
-                    <span className="text-slate-500"> · {userName(db, ctx.patOf.get(gid) ?? null)}: {why[0]}</span>
+                    <span className="text-slate-500">, {userName(db, ctx.patOf.get(gid) ?? null)}: {why[0]}</span>
                   </li>
                 ))}
               </ul>
@@ -215,7 +215,7 @@ export function AllocationBoard({ draft }: { draft: AllocationDraft }) {
             <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm">
               <span>Placing <strong className="font-mono">{activeGroup.code}</strong></span>
               <SessionChips g={activeGroup} />
-              <span className="text-slate-600">{ctx.students.get(activeGroup.id) ?? '?'} students · {campusName(db, activeGroup.campusId)}</span>
+              <span className="text-slate-600">{ctx.students.get(activeGroup.id) ?? '?'} students, {campusName(db, activeGroup.campusId)}</span>
               <span className="flex gap-3 text-xs">
                 <span className="text-emerald-700">● fits {[...evals.values()].filter((e) => fitOf(e) === 'fits').length}</span>
                 <span className="text-amber-700">● warnings {[...evals.values()].filter((e) => fitOf(e) === 'warn').length}</span>
@@ -306,7 +306,7 @@ function GroupCard({ g, active, editable, onSelect, onDragStart, onDragEnd, note
         <span className="font-mono text-xs font-semibold text-brand-700">{g.code}</span>
         <span className={cx('text-xs tabular-nums', students === null ? 'text-amber-700' : 'text-slate-500')}>{students ?? '?'} stu</span>
       </div>
-      <div className="truncate text-xs text-slate-600">{courseName(db, g.courseId)} · {campusName(db, g.campusId)} · {intakeLabel(db, g.intakeId)}</div>
+      <div className="truncate text-xs text-slate-600">{courseName(db, g.courseId)}, {campusName(db, g.campusId)}, {intakeLabel(db, g.intakeId)}</div>
       <div className="mt-1.5"><SessionChips g={g} /></div>
       {g.rawDays && <div className="mt-1 truncate text-[11px] text-slate-400" title="As written on the sheet">“{g.rawDays}”</div>}
       {note && <div className="mt-1.5 rounded bg-amber-50 p-1.5 text-[11px] leading-snug text-amber-900">{note}</div>}
@@ -369,7 +369,7 @@ function PatLane(props: {
         <div className="min-w-0">
           <Link to={`/staff/${pat.id}`} className="block truncate font-medium hover:text-brand-600">{pat.name}</Link>
           <div className="truncate text-xs text-slate-500">
-            {campusName(db, pat.campusId)} · {patHours(db, pat)} · <span className={off.length ? 'font-medium text-rose-600' : undefined}>off {off.join('/') || 'none'}</span>
+            {campusName(db, pat.campusId)}, {patHours(db, pat)}, <span className={off.length ? 'font-medium text-rose-600' : undefined}>off {off.join('/') || 'none'}</span>
           </div>
         </div>
         <span className="flex shrink-0 gap-1">
@@ -416,7 +416,7 @@ function PatLane(props: {
       </ul>
       {evaluation && (
         <div className={cx('mt-2 text-xs', fit === 'fits' ? 'text-emerald-700' : fit === 'warn' ? 'text-amber-800' : 'text-rose-700')}>
-          {fit === 'fits' ? `✓ Fits · ${evaluation.studentsAfter}/${max} students after` : [...evaluation.hard, ...evaluation.soft].slice(0, 3).map((r) => <div key={r}>{evaluation.hard.includes(r) ? '✕' : '⚠'} {r}</div>)}
+          {fit === 'fits' ? `✓ Fits, ${evaluation.studentsAfter}/${max} students after` : [...evaluation.hard, ...evaluation.soft].slice(0, 3).map((r) => <div key={r}>{evaluation.hard.includes(r) ? '✕' : '⚠'} {r}</div>)}
         </div>
       )}
       {evaluation && props.editable && !props.dragging && !ctxGroups.some((g) => g.id === activeGroup?.id) && (

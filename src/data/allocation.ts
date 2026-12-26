@@ -324,7 +324,7 @@ function explainChoice(ctx: AllocContext, patId: string, groupId: string, e: Eva
   const pat = ctx.db.users.find((u) => u.id === patId)!
   if (pat.campusId === g.campusId) bits.push('same campus')
   if (e.soft.length) bits.push(`note: ${e.soft.join('; ')}`)
-  return bits.join(' · ')
+  return bits.join(', ')
 }
 
 /**

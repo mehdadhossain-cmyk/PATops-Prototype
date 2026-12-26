@@ -1,11 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { tasksFor } from '../data/tasks'
 import { needsManager, probationRows } from '../data/probation'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { patContactList } from '../data/absence'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { campusName, can, canViewStaff, isTop } from '../data/logic'
 import { ROLE_LABEL } from '../data/types'
 import { useDb } from '../store/db'
 import { Avatar, cx } from './ui'
+
+interface NavGroup {
+  label: string
+  items: NavItem[]
+}
 
 interface NavItem {
   to: string
@@ -20,39 +26,68 @@ export function Layout() {
   const { db, me, logout } = useDb()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const { pathname } = useLocation()
+  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   const urgent = useMemo(() => {
     if (!me) return 0
     const today = new Date().toISOString().slice(0, 10)
     return tasksFor(db, me).filter((t) => t.due && t.due <= today).length
   }, [db, me])
   const probationDue = useMemo(() => (me && isTop(me.role) ? probationRows(db).filter(needsManager).length : 0), [db, me])
+  const toContact = useMemo(() => (me?.role === 'pat' ? patContactList(db, me).filter((r) => r.status !== 'due_next').length : 0), [db, me])
   if (!me) return null
 
-  const nav: NavItem[] = [
-    { to: '/', label: 'Dashboard', icon: '▦', show: true },
-    { to: '/tasks', label: 'My tasks', icon: '☑', show: true, badge: urgent },
-    { to: '/profile', label: 'My profile', icon: '☺', show: true },
-    { to: '/training', label: 'My training', icon: '✎', show: me.role === 'pat' || me.role === 'lead' },
-    { to: '/groups', label: me.role === 'pat' ? 'My groups' : 'Groups', icon: '▤', show: true },
-    { to: '/students', label: me.role === 'pat' ? 'My students' : 'Students', icon: '🎓', show: true },
-    { to: '/call-log', label: me.role === 'pat' ? 'Call log' : 'Call logs', icon: '☎', show: true },
-    { to: '/at-risk', label: 'At-risk students', icon: '⚠', show: true },
-    { to: '/wellbeing', label: 'Wellbeing', icon: '♥', show: true },
-    { to: '/non-submissions', label: 'Non-submissions', icon: '✉', show: true },
-    { to: '/lsa', label: 'LSAs', icon: '✍', show: true },
-    { to: '/leave', label: 'Leave & cover', icon: '✈', show: true },
-    { to: '/allocation', label: 'PAT allocation', icon: '⇄', show: can(me, 'allocation') },
-    { to: '/intakes', label: 'Intakes', icon: '◷', show: canViewStaff(me.role) },
-    { to: '/import', label: 'Import data', icon: '⇪', show: can(me, 'academic') },
-    { to: '/attendance', label: 'Attendance upload', icon: '▥', show: can(me, 'attendance') },
-    { to: '/staff', label: 'Staff', icon: '👥', show: canViewStaff(me.role) },
-    { to: '/probation', label: 'Probation', icon: '⏳', show: isTop(me.role), badge: probationDue },
-    { to: '/training-tracker', label: 'Training tracker', icon: '✓', show: canViewStaff(me.role) },
-    { to: '/training-admin', label: 'Training content', icon: '⚙', show: can(me, 'training') },
-    { to: canViewStaff(me.role) ? '/audit' : '/audit/me', label: canViewStaff(me.role) ? 'Audit export' : 'My audit pack', icon: '⤓', show: true },
-    { to: '/settings', label: 'Settings', icon: '⚑', show: can(me, 'settings') || isTop(me.role) },
+  const pat = me.role === 'pat'
+  const staff = canViewStaff(me.role)
+  const nav: NavGroup[] = [
+    {
+      label: 'Every day',
+      items: [
+        { to: '/', label: 'Dashboard', icon: '▦', show: true },
+        { to: '/tasks', label: 'My tasks', icon: '☑', show: true, badge: urgent },
+        { to: '/absent', label: pat ? 'Contact absent students' : 'Absent students', icon: '☏', show: true, badge: toContact },
+        { to: '/call-log', label: pat ? 'Call log' : 'Call logs', icon: '☎', show: true },
+        { to: '/kpis', label: 'KPI dashboard', icon: '◎', show: true },
+      ],
+    },
+    {
+      label: 'Students',
+      items: [
+        { to: '/students', label: pat ? 'My students' : 'All students', icon: '🎓', show: true },
+        { to: '/groups', label: pat ? 'My groups' : 'Groups', icon: '▤', show: true },
+        { to: '/at-risk', label: 'At-risk students', icon: '⚠', show: true },
+        { to: '/support', label: 'Support and referrals', icon: '⚑', show: true },
+        { to: '/wellbeing', label: 'Wellbeing', icon: '♥', show: true },
+        { to: '/non-submissions', label: 'Non-submissions', icon: '✉', show: true },
+        { to: '/lsa', label: 'LSAs', icon: '✍', show: true },
+      ],
+    },
+    {
+      label: pat ? 'Me' : 'PAT team',
+      items: [
+        { to: '/staff', label: 'Staff', icon: '👥', show: staff },
+        { to: '/cover', label: 'Temporary cover', icon: '⇆', show: true },
+        { to: '/leave', label: 'Leave', icon: '✈', show: true },
+        { to: '/sessions', label: 'Training sessions', icon: '▷', show: true },
+        { to: '/training', label: 'Training modules', icon: '✎', show: pat || me.role === 'lead' },
+        { to: '/training-tracker', label: 'Training tracker', icon: '✓', show: staff },
+        { to: '/probation', label: 'Probation', icon: '⏳', show: isTop(me.role), badge: probationDue },
+        { to: '/profile', label: 'My profile', icon: '☺', show: true },
+        { to: staff ? '/audit' : '/audit/me', label: staff ? 'Export PAT records' : 'My record', icon: '⤓', show: true },
+      ],
+    },
+    {
+      label: 'Set up',
+      items: [
+        { to: '/allocation', label: 'PAT allocation', icon: '⇄', show: can(me, 'allocation') },
+        { to: '/intakes', label: 'Intakes', icon: '◷', show: staff },
+        { to: '/import', label: 'Import data', icon: '⇪', show: can(me, 'academic') },
+        { to: '/attendance', label: 'Attendance upload', icon: '▥', show: can(me, 'attendance') },
+        { to: '/training-admin', label: 'Training content', icon: '⚙', show: can(me, 'training') },
+        { to: '/settings', label: 'Settings', icon: '☰', show: can(me, 'settings') || isTop(me.role) },
+      ],
+    },
   ]
-
 
   return (
     <div className="min-h-screen lg:flex">
@@ -70,10 +105,11 @@ export function Layout() {
             <div className="text-xs text-slate-500">PAT team</div>
           </div>
         </div>
-        <nav className="space-y-0.5 p-3">
-          {nav
-            .filter((n) => n.show)
-            .map((n) => (
+        <nav className="p-3">
+          {nav.map((group) => ({ ...group, items: group.items.filter((n) => n.show) })).filter((group) => group.items.length).map((group) => (
+          <div key={group.label} className="mb-4 space-y-0.5">
+            <div className="px-3 pb-1 text-xs text-slate-500">{group.label}</div>
+            {group.items.map((n) => (
               <NavLink
                 key={n.to}
                 to={n.to}
@@ -91,6 +127,8 @@ export function Layout() {
                 {!!n.badge && <span className="rounded-full bg-rose-500 px-1.5 text-xs font-semibold text-white tabular-nums">{n.badge}</span>}
               </NavLink>
             ))}
+          </div>
+          ))}
         </nav>
       </aside>
       {open && <div className="fixed inset-0 z-30 bg-slate-900/30 lg:hidden" onClick={() => setOpen(false)} />}
@@ -101,13 +139,14 @@ export function Layout() {
             ☰
           </button>
           <div className="hidden text-sm text-slate-500 sm:block">
-            Demo prototype · data is stored in this browser only
+            Demo with made-up data, stored in this browser only
           </div>
           <div className="flex items-center gap-3">
+            <Link to="/demo" className="hidden text-sm font-medium text-brand-600 hover:underline sm:block">Guided journeys</Link>
             <div className="text-right">
               <div className="text-sm font-medium">{me.name}</div>
               <div className="text-xs text-slate-500">
-                {ROLE_LABEL[me.role]} · {campusName(db, me.campusId)}
+                {ROLE_LABEL[me.role]}, {campusName(db, me.campusId)}
               </div>
             </div>
             <Avatar name={me.name} />

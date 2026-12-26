@@ -7,11 +7,17 @@ import { NO_ACTION_DAYS, latestWeekEnding, riskRows } from './risk'
 import { openPeriods, visibleNonSubmissions } from './submissions'
 import { lsaStatus, visibleLsas } from './lsa'
 import { canDecide, weekdayOf } from './leave'
+import { absences, contactList, patContactList } from './absence'
+import { localDate } from './dates'
+import { isReferralOverdue, leaveWithoutCover, visibleSupport } from './support'
+import { sessionsFor, signOffState } from './sessions'
 import { needsManager, probationRows } from './probation'
 
-export type TaskSource = 'training' | 'profile' | 'call_log' | 'wellbeing' | 'at_risk' | 'non_submission' | 'lsa' | 'leave' | 'assigned' | 'probation' | 'team'
+export type TaskSource = 'absence' | 'support' | 'training' | 'profile' | 'call_log' | 'wellbeing' | 'at_risk' | 'non_submission' | 'lsa' | 'leave' | 'assigned' | 'probation' | 'team'
 
 export const SOURCE_LABEL: Record<TaskSource, string> = {
+  absence: 'Absence',
+  support: 'Support',
   training: 'Training',
   profile: 'Profile',
   call_log: 'Call log',
@@ -67,6 +73,30 @@ export function tasksFor(db: DbState, me: User, now = new Date()): Task[] {
     }
   }
 
+  // Absent students to contact, referrals past their date and training sign-offs.
+  const localToday = localDate(now)
+  if (me.role === 'pat') {
+    const list = patContactList(db, me, now)
+    const late = list.filter((r) => r.status === 'late').length
+    const due = list.filter((r) => r.status === 'due_today').length
+    if (late) tasks.push({ id: 'abs-late', source: 'absence', title: `Contact ${late} absent student${late === 1 ? '' : 's'}: past the deadline`, detail: 'Contact was due by the end of the next working day', due: list.find((r) => r.status === 'late')!.due, link: '/absent' })
+    if (due) tasks.push({ id: 'abs-due', source: 'absence', title: `Contact ${due} absent student${due === 1 ? '' : 's'} today`, detail: 'Saving the contact completes the task', due: localToday, link: '/absent' })
+  }
+  if (me.role === 'lead') {
+    const late = contactList(absences(db, visibleGroups(db, me), { now })).filter((r) => r.status === 'late')
+    const pats = new Set(late.map((r) => r.patId)).size
+    if (late.length) tasks.push({ id: 'abs-lead', source: 'absence', title: `${late.length} absent student${late.length === 1 ? '' : 's'} not contacted by the deadline`, detail: `Across ${pats} PAT${pats === 1 ? '' : 's'}`, due: localToday, link: '/absent' })
+    for (const x of leaveWithoutCover(db, me.campusId, now)) tasks.push({ id: `lwc-${x.leave.id}`, source: 'leave', title: `Arrange cover: ${db.users.find((u) => u.id === x.leave.requesterId)?.name} is on leave with ${x.sessions.length} class${x.sessions.length === 1 ? '' : 'es'} not covered`, detail: `${x.leave.startDate} to ${x.leave.endDate}`, due: localToday, link: '/cover' })
+  }
+  if (me.role === 'pat' || me.role === 'lead') {
+    const overdue = visibleSupport(db, me).filter((r) => isReferralOverdue(r, localToday))
+    if (overdue.length) tasks.push({ id: 'ref-overdue', source: 'support', title: `Chase ${overdue.length} overdue referral${overdue.length === 1 ? '' : 's'}`, detail: [...new Set(overdue.map((r) => r.department))].join(', '), due: overdue.map((r) => r.dueDate!).sort()[0], link: '/support' })
+  }
+  for (const s of sessionsFor(db, me.id)) {
+    const st = signOffState(s, me.id, localToday)
+    if (st === 'due' || st === 'overdue' || st === 'missed') tasks.push({ id: `so-${s.id}`, source: 'training', title: `Sign off training: ${s.topic}`, detail: st === 'missed' ? 'You missed this session. Watch the recording, then sign off' : `Held on ${fmtDate(s.date)}`, due: s.signOffDue, link: '/sessions' })
+  }
+
   // Call log follow-ups I set, and students I haven't reached.
   for (const f of openFollowUps(db.comms.filter((c) => c.authorId === me.id), now)) {
     tasks.push({ id: `fu-${f.log.id}`, source: 'call_log', title: `Follow up with ${f.log.studentId ? name(f.log.studentId) : 'student'}`, detail: f.log.summary, due: f.log.followUpDate, link: f.log.studentId ? `/students/${f.log.studentId}` : '/call-log' })
@@ -91,7 +121,7 @@ export function tasksFor(db: DbState, me: User, now = new Date()): Task[] {
     const { atRisk } = riskRows(db, me, now)
     for (const r of atRisk) {
       if (r.att.newlyAtRisk && !r.lastAction) tasks.push({ id: `nr-${r.student.id}`, source: 'at_risk', title: `Contact ${studentName(r.student)}: newly below 65% (${r.att.current}%)`, detail: 'Add a note to their retention history', due: addDays(r.att.weekEnding ?? today, 7), link: `/students/${r.student.id}` })
-      else if (r.noRecentAction) tasks.push({ id: `na-${r.student.id}`, source: 'at_risk', title: `${studentName(r.student)}: at risk (${r.att.current}%) with no action in ${NO_ACTION_DAYS} days`, detail: 'Contact the student and update the retention history', due: addDays(today, -1), link: `/students/${r.student.id}` })
+      else if (r.noRecentAction) tasks.push({ id: `na-${r.student.id}`, source: 'at_risk', title: `${studentName(r.student)}: at risk (${r.factors.map((f) => f.detail || f.factor.label).slice(0, 2).join(', ') || `${r.att.current}%`}) with no action in ${NO_ACTION_DAYS} days`, detail: 'Contact the student and update the retention history', due: addDays(today, -1), link: `/students/${r.student.id}` })
     }
     for (const p of openPeriods(db)) {
       const n = visibleNonSubmissions(db, me, p.id).filter((x) => x.status === 'not_contacted').length
@@ -119,7 +149,7 @@ export function tasksFor(db: DbState, me: User, now = new Date()): Task[] {
 
   // Assigned tasks and personal reminders.
   for (const t of db.assignedTasks.filter((x) => x.assigneeIds.includes(me.id) && !x.completions.some((c) => c.userId === me.id))) {
-    tasks.push({ id: `as-${t.id}`, source: 'assigned', title: t.title, detail: t.personal ? 'Personal reminder' : `From ${db.users.find((u) => u.id === t.createdBy)?.name}${t.description ? ` · ${t.description}` : ''}`, due: t.dueDate, link: '/tasks', assignedTaskId: t.id })
+    tasks.push({ id: `as-${t.id}`, source: 'assigned', title: t.title, detail: t.personal ? 'Personal reminder' : `From ${db.users.find((u) => u.id === t.createdBy)?.name}${t.description ? `, ${t.description}` : ''}`, due: t.dueDate, link: '/tasks', assignedTaskId: t.id })
   }
 
   // Team-level items for admins, leads and the manager.
@@ -148,7 +178,7 @@ function teamTasks(db: DbState, me: User, now: Date): Task[] {
       if (r.status === 'awaiting_hr') {
         out.push({ id: `pb-hr-${r.user.id}`, source: 'probation', title: `Confirm ${r.user.name}'s probation outcome to the HR manager`, detail: r.probation.outcome === 'confirmed' ? 'Passed and confirmed' : 'Not passed', due: addDays((r.probation.decidedAt ?? today).slice(0, 10), 2), link: `/probation?open=${r.user.id}` })
       } else {
-        out.push({ id: `pb-${r.user.id}`, source: 'probation', title: `Confirm probation: ${r.user.name}`, detail: `${r.daysLeft < 0 ? `Ended ${-r.daysLeft} days ago` : r.daysLeft === 0 ? 'Ends today' : `Ends in ${r.daysLeft} days`} · started ${fmtDate(r.user.startDate)}`, due: r.end, link: `/probation?open=${r.user.id}` })
+        out.push({ id: `pb-${r.user.id}`, source: 'probation', title: `Confirm probation: ${r.user.name}`, detail: `${r.daysLeft < 0 ? `Ended ${-r.daysLeft} days ago` : r.daysLeft === 0 ? 'Ends today' : `Ends in ${r.daysLeft} days`}, started ${fmtDate(r.user.startDate)}`, due: r.end, link: `/probation?open=${r.user.id}` })
       }
     }
   }

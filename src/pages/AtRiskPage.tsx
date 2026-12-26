@@ -3,12 +3,14 @@ import { Link } from 'react-router-dom'
 import { Sparkline } from '../components/AttendanceChart'
 import { AttendanceValue, StageBadge } from '../components/Risk'
 import { WellbeingBadge } from '../components/Wellbeing'
-import { Button, Card, Empty, Input, PageHeader, Select, Stat, Tabs, cx } from '../components/ui'
-import { campusName, can, daysSince, fmtDate, intakeLabel, seesAllCampuses, studentName, userName, visibleStudents } from '../data/logic'
-import { latestWeekEnding, NO_ACTION_DAYS, RISK_THRESHOLD, riskRows, type RiskRow } from '../data/risk'
+import { Badge, Button, Card, Empty, Input, PageHeader, Select, Stat, Tabs, cx } from '../components/ui'
+import { campusName, can, daysSince, fmtDate, isTop, intakeLabel, seesAllCampuses, studentName, userName, visibleStudents } from '../data/logic'
+import { latestComments, latestWeekEnding, NO_ACTION_DAYS, RISK_WEEKS_ABSENT, RISK_THRESHOLD, riskRows, type RiskRow } from '../data/risk'
 import { STAGE_LABEL, type RetentionStage } from '../data/types'
 import { activePlanStudentIds } from '../data/wellbeing'
-import { downloadCsv } from '../lib/csv'
+import { downloadExcel } from '../lib/excel'
+import { RiskFactorsModal } from '../components/RiskFactors'
+import { lastContact } from '../data/absence'
 import { useDb } from '../store/db'
 
 type Tab = 'risk' | 'recovering'
@@ -21,6 +23,9 @@ export function AtRiskPage() {
   const [campus, setCampus] = useState('')
   const [intake, setIntake] = useState('')
   const [stage, setStage] = useState<RetentionStage | ''>('')
+  const [factor, setFactor] = useState('')
+  const [groupId, setGroupId] = useState('')
+  const [settings, setSettings] = useState(false)
   const [onlyNew, setOnlyNew] = useState(false)
   const [onlyStale, setOnlyStale] = useState(false)
   const [limit, setLimit] = useState(PAGE)
@@ -38,47 +43,55 @@ export function AtRiskPage() {
     .filter((r) => !campus || groupById.get(r.student.groupId)?.campusId === campus)
     .filter((r) => !intake || groupById.get(r.student.groupId)?.intakeId === intake)
     .filter((r) => !stage || r.stage === stage)
+    .filter((r) => !factor || r.factors.some((f) => f.factor.id === factor))
+    .filter((r) => !groupId || r.student.groupId === groupId)
     .filter((r) => !onlyNew || r.att.newlyAtRisk)
     .filter((r) => !onlyStale || r.noRecentAction)
     .sort((a, b) => (a.att.current ?? 0) - (b.att.current ?? 0))
 
-  const exportCsv = () =>
-    downloadCsv(`at-risk-${week ?? 'students'}.csv`, [
-      ['Student', 'EBS Person Code', 'Uni Student ID', 'Group', 'Campus', 'PAT', 'Attendance %', 'Change', 'Weeks below', 'Stage', 'Last action', 'On wellbeing plan'],
-      ...rows.map((r) => {
+  const groups = [...new Set([...atRisk, ...recovering].map((r) => r.student.groupId))].map((id) => groupById.get(id)!).sort((a, b) => a.code.localeCompare(b.code))
+  const exportExcel = () =>
+    downloadExcel(`risk-tracker-${week ?? 'students'}.xlsx`, [{
+      name: tab === 'risk' ? 'At risk' : 'Recovering',
+      columns: ['Student', 'EBS person code', 'Uni student ID', 'Group', 'Campus', 'PAT', 'Attendance %', 'Change', 'Weeks absent in a row', 'Risk factors', 'PAT note', 'PAT Admin comment', 'Last contact', 'Follow-up date', 'Stage', 'On wellbeing plan'],
+      rows: rows.map((r) => {
         const g = groupById.get(r.student.groupId)
+        const c = latestComments(db, r.student.id)
+        const last = lastContact(db, r.student.id)
         return [studentName(r.student), r.student.ebsPersonCode, r.student.uniStudentId, g?.code ?? '', g ? campusName(db, g.campusId) : '', userName(db, g?.patId ?? null),
-          r.att.current ?? '', r.att.change ?? '', r.att.weeksBelow, STAGE_LABEL[r.stage], r.lastAction ? fmtDate(r.lastAction) : 'None', onPlan.has(r.student.id) ? 'Yes' : '']
+          r.att.current, r.att.change, r.weeksAbsent, r.factors.map((f) => `${f.factor.label}${f.since ? ` since ${f.since}` : ''}`).join('; '), c.pat?.text ?? '', c.admin?.text ?? '',
+          last ? fmtDate(last.at) : 'None', last?.followUpDate ?? '', STAGE_LABEL[r.stage], onPlan.has(r.student.id) ? 'Yes' : '']
       }),
-    ])
+    }])
 
   return (
     <div>
       <PageHeader
         title="At-risk students"
-        subtitle={`Students whose overall attendance is below ${RISK_THRESHOLD}%${week ? `, from the week ending ${fmtDate(week)}` : ''}. PATs and admins share one retention history per student.`}
+        subtitle={`Students are added automatically when attendance is below ${RISK_THRESHOLD}% or they are absent ${RISK_WEEKS_ABSENT} weeks in a row.${week ? ` Attendance is from the week ending ${fmtDate(week)}.` : ''}`}
         actions={
           <>
             {can(me, 'attendance') && <Link to="/attendance"><Button variant="secondary">Upload attendance</Button></Link>}
-            <Button variant="secondary" onClick={exportCsv}>Export CSV</Button>
+            {(isTop(me.role) || can(me, 'attendance')) && <Button variant="secondary" onClick={() => setSettings(true)}>Risk factors</Button>}
+            <Button variant="secondary" onClick={exportExcel}>Export to Excel</Button>
           </>
         }
       />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="At risk now" value={atRisk.length} tone={atRisk.length ? 'bad' : 'good'} hint={`${activeCount ? Math.round((atRisk.length / activeCount) * 100) : 0}% of ${activeCount.toLocaleString()} active students`} />
-        <Stat label="Newly at risk this week" value={atRisk.filter((r) => r.att.newlyAtRisk).length} tone="warn" />
+        <Stat label="Newly below 65%" value={atRisk.filter((r) => r.att.newlyAtRisk).length} tone="warn" />
         <Stat label={`No action in ${NO_ACTION_DAYS} days`} value={atRisk.filter((r) => r.noRecentAction).length} tone={atRisk.some((r) => r.noRecentAction) ? 'bad' : 'good'} hint="No retention note or contact" />
-        <Stat label="Back above threshold" value={recovering.length} tone="good" hint="Still open: confirm and resolve" />
+        <Stat label="Recovered" value={recovering.length} tone="good" hint="Ready for a result" />
       </div>
 
       <Card>
         <div className="mb-4 flex flex-wrap items-center gap-3">
-          <Tabs value={tab} onChange={(t) => { setTab(t); setLimit(PAGE) }} options={[{ value: 'risk', label: `At risk (${atRisk.length})` }, { value: 'recovering', label: `Back above ${RISK_THRESHOLD}% (${recovering.length})` }]} />
+          <Tabs value={tab} onChange={(t) => { setTab(t); setLimit(PAGE) }} options={[{ value: 'risk', label: `At risk (${atRisk.length})` }, { value: 'recovering', label: `Recovered (${recovering.length})` }]} />
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)} /> Newly at risk</label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyStale} onChange={(e) => setOnlyStale(e.target.checked)} /> No action in {NO_ACTION_DAYS} days</label>
         </div>
-        <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Input id="risk-q" placeholder="Search name or EBS code…" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE) }} />
           {seesAllCampuses(me.role) && (
             <Select id="risk-campus" value={campus} onChange={(e) => setCampus(e.target.value)}>
@@ -90,6 +103,14 @@ export function AtRiskPage() {
             <option value="">All intakes</option>
             {db.intakes.map((i) => <option key={i.id} value={i.id}>{intakeLabel(db, i.id)}</option>)}
           </Select>
+          <Select id="risk-group" aria-label="Group" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+            <option value="">All groups</option>
+            {groups.map((g) => <option key={g.id} value={g.id}>{g.code}</option>)}
+          </Select>
+          <Select id="risk-factor" aria-label="Risk factor" value={factor} onChange={(e) => setFactor(e.target.value)}>
+            <option value="">All risk factors</option>
+            {db.riskFactors.filter((f) => f.active).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+          </Select>
           <Select id="risk-stage-filter" value={stage} onChange={(e) => setStage(e.target.value as RetentionStage | '')}>
             <option value="">All stages</option>
             {(Object.keys(STAGE_LABEL) as RetentionStage[]).map((k) => <option key={k} value={k}>{STAGE_LABEL[k]}</option>)}
@@ -100,16 +121,15 @@ export function AtRiskPage() {
           <Empty>{tab === 'risk' ? 'No at-risk students match these filters.' : 'Nobody is waiting to be resolved.'}</Empty>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+            <table className="w-full text-sm" data-tour="risk-table">
+              <thead className="text-left text-xs text-slate-500">
                 <tr className="border-b border-slate-100">
-                  <th className="py-2 pr-4">Student</th>
-                  {staff && <th className="py-2 pr-4">PAT</th>}
-                  <th className="py-2 pr-4">Attendance</th>
-                  <th className="py-2 pr-4">Last 10 weeks</th>
-                  <th className="py-2 pr-4 text-right">Weeks below</th>
-                  <th className="py-2 pr-4">Stage</th>
-                  <th className="py-2 pr-4">Last action</th>
+                  <th className="py-2 pr-4 font-medium">Student</th>
+                  <th className="py-2 pr-4 font-medium">Attendance</th>
+                  <th className="py-2 pr-4 font-medium">Risk factors</th>
+                  <th className="py-2 pr-4 font-medium">Latest comments</th>
+                  <th className="py-2 pr-4 font-medium">Last action</th>
+                  <th className="py-2 pr-4 font-medium">Stage</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -124,6 +144,7 @@ export function AtRiskPage() {
           </div>
         )}
       </Card>
+      {settings && <RiskFactorsModal onClose={() => setSettings(false)} />}
     </div>
   )
 }
@@ -132,22 +153,32 @@ function Row({ r, staff, onPlan }: { r: RiskRow; staff: boolean; onPlan: boolean
   const { db } = useDb()
   const g = db.groups.find((x) => x.id === r.student.groupId)
   const since = daysSince(r.lastAction)
+  const c = latestComments(db, r.student.id)
   return (
-    <tr className="hover:bg-slate-50">
+    <tr className="align-top hover:bg-slate-50">
       <td className="py-2.5 pr-4">
-        <Link to={`/students/${r.student.id}`} className="font-medium hover:text-brand-600">{studentName(r.student)}</Link>
-        {r.att.newlyAtRisk && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">NEW</span>}
+        <Link to={`/students/${r.student.id}?tab=risk`} className="font-medium hover:text-brand-600">{studentName(r.student)}</Link>
+        {r.att.newlyAtRisk && <span className="ml-2"><Badge tone="amber">New</Badge></span>}
         {onPlan && <span className="ml-2"><WellbeingBadge /></span>}
-        <div className="font-mono text-xs text-slate-400">{g?.code}</div>
+        <div className="text-xs text-slate-500">{g?.code}</div>
+        {staff && <div className="text-xs text-slate-500">{g?.patId ? userName(db, g.patId) : 'No PAT'}</div>}
       </td>
-      {staff && <td className="py-2.5 pr-4 text-slate-600">{userName(db, g?.patId ?? null)}</td>}
-      <td className="py-2.5 pr-4"><AttendanceValue value={r.att.current} change={r.att.change} /></td>
-      <td className="py-2.5 pr-4"><Sparkline history={r.att.history} /></td>
-      <td className="py-2.5 pr-4 text-right tabular-nums">{r.att.weeksBelow}</td>
-      <td className="py-2.5 pr-4"><StageBadge stage={r.stage} /></td>
+      <td className="py-2.5 pr-4"><AttendanceValue value={r.att.current} change={r.att.change} /><div className="mt-1"><Sparkline history={r.att.history} /></div></td>
+      <td className="py-2.5 pr-4">
+        <ul className="space-y-1">
+          {r.factors.map((f) => <li key={f.flagId ?? f.factor.id}><span className="block">{f.factor.label}</span>{f.since && <span className="block text-xs text-slate-500">since {fmtDate(f.since)}</span>}</li>)}
+        </ul>
+      </td>
+      <td className="max-w-xs py-2.5 pr-4">
+        {c.pat && <p className="line-clamp-2"><span className="font-medium">PAT:</span> {c.pat.text}</p>}
+        {c.admin && <p className="mt-1 line-clamp-2"><span className="font-medium">PAT Admin:</span> {c.admin.text}</p>}
+        {!c.pat && !c.admin && <span className="text-slate-500">No comments yet</span>}
+      </td>
       <td className={cx('py-2.5 pr-4 whitespace-nowrap', r.noRecentAction ? 'font-medium text-rose-600' : 'text-slate-600')}>
-        {r.lastAction ? `${fmtDate(r.lastAction)} (${since}d)` : 'None'}
+        {r.lastAction ? fmtDate(r.lastAction) : 'None'}
+        {r.lastAction && <div className="text-xs">{since === 0 ? 'today' : since === 1 ? 'yesterday' : `${since} days ago`}</div>}
       </td>
+      <td className="py-2.5 pr-4"><StageBadge stage={r.stage} /></td>
     </tr>
   )
 }

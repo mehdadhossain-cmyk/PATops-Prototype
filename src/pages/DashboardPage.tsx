@@ -1,10 +1,15 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CommEntry, LogContactModal, Toast } from '../components/Comms'
 import { CaseActionButtons } from '../components/Wellbeing'
 import { TaskList } from '../components/TaskList'
 import { bucketOf, sortTasks, tasksFor } from '../data/tasks'
 import { Sparkline } from '../components/AttendanceChart'
+import { ContactTable } from '../components/Absence'
+import { absences, contactList, patContactList, unmarkedRegisters } from '../data/absence'
+import { kpiResults } from '../data/kpis'
+import { isReferralOverdue, leaveWithoutCover, visibleSupport } from '../data/support'
+import { coveredGroups } from '../data/logic'
 import { AttendanceValue, StageBadge } from '../components/Risk'
 import { NO_ACTION_DAYS, RISK_THRESHOLD, riskRows } from '../data/risk'
 import { openPeriods, progress, visibleNonSubmissions } from '../data/submissions'
@@ -72,6 +77,8 @@ function PatDashboard({ me }: { me: User }) {
       )}
 
       <div className="grid gap-5 lg:grid-cols-2">
+        {me.status === 'active' && <ContactCard me={me} />}
+        {me.status === 'active' && <CoveringCard me={me} />}
         <TodayCard me={me} className="lg:col-span-2" />
         <MyGroupsCard me={me} className="lg:col-span-2" />
         {me.status === 'active' && <LeaveCard me={me} />}
@@ -82,6 +89,76 @@ function PatDashboard({ me }: { me: User }) {
         {me.status === 'active' && <CallLogCard me={me} />}
       </div>
     </div>
+  )
+}
+
+/** The first thing a PAT sees: who was absent and still needs a call. */
+function ContactCard({ me }: { me: User }) {
+  const { db } = useDb()
+  const rows = patContactList(db, me)
+  const late = rows.filter((r) => r.status === 'late').length
+  return (
+    <Card title={`Absent students to contact: ${rows.length}${late ? `, ${late} late` : ''}`} className="lg:col-span-2" actions={<Link to="/absent" data-tour="open-absent" className="text-sm text-brand-600 hover:underline">Open the list</Link>}>
+      <ContactTable rows={rows} limit={5} />
+    </Card>
+  )
+}
+
+function CoveringCard({ me }: { me: User }) {
+  const { db } = useDb()
+  const groups = coveredGroups(db, me.id)
+  if (!groups.length) return null
+  return (
+    <Card title="Groups you are covering" className="lg:col-span-2" actions={<Link to="/cover" className="text-sm text-brand-600 hover:underline">Temporary cover</Link>}>
+      <ul className="space-y-2 text-sm" data-tour="covering">
+        {groups.map((g) => {
+          const c = db.tempCovers.find((x) => x.groupId === g.id && x.coverPatId === me.id && !x.endedAt)
+          return <li key={g.id}><Link to={`/groups/${g.id}`} className="font-medium text-brand-700 hover:underline">{g.code}</Link> for {db.users.find((u) => u.id === g.patId)?.name}. {groupStudents(db, g.id).length} students{c && `, until ${fmtDate(c.toDate)}`}.</li>
+        })}
+      </ul>
+    </Card>
+  )
+}
+
+function KpiStrip({ me }: { me: User }) {
+  const { db } = useDb()
+  const results = useMemo(() => kpiResults(db, visibleGroups(db, me), 14), [db, me])
+  return (
+    <Card title="KPIs, last 2 weeks" className="mb-5" actions={<Link to="/kpis" data-tour="open-kpis" className="text-sm text-brand-600 hover:underline">KPI dashboard</Link>}>
+      <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-3 lg:grid-cols-6">
+        {results.map((r) => (
+          <div key={r.def.id} className="flex flex-col justify-between">
+            <dt className="text-sm text-slate-600">{r.def.label}</dt>
+            <dd className="mt-1">
+              <span className={cx('text-xl font-semibold', r.met === true && 'text-emerald-700', r.met === false && 'text-rose-600')}>{r.value === null ? 'No data' : `${r.value}${r.def.unit}`}</span>
+              <span className="block text-xs text-slate-500">Target {r.target}{r.def.unit}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
+  )
+}
+
+/** Late contacts, leave without cover, registers and referrals: the things a lead has to act on. */
+function NeedsAttention({ me }: { me: User }) {
+  const { db } = useDb()
+  const groups = visibleGroups(db, me)
+  const late = contactList(absences(db, groups)).filter((r) => r.status === 'late').length
+  const uncovered = me.role === 'admin' ? [] : leaveWithoutCover(db, me.role === 'lead' ? me.campusId : null)
+  const items = [
+    { n: late, text: `absent student${late === 1 ? '' : 's'} not contacted by the deadline`, to: '/absent' },
+    { n: uncovered.length, text: `PAT${uncovered.length === 1 ? '' : 's'} on leave with classes not covered`, to: '/cover' },
+    { n: unmarkedRegisters(db, groups).length, text: 'registers not marked', to: '/absent' },
+    { n: visibleSupport(db, me).filter((r) => isReferralOverdue(r)).length, text: 'referrals overdue', to: '/support' },
+  ].filter((x) => x.n > 0)
+  if (!items.length) return null
+  return (
+    <Card title="Needs attention today" className="mb-5">
+      <ul className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2" data-tour="attention">
+        {items.map((x) => <li key={x.text}><Link to={x.to} className="hover:text-brand-600"><span className="mr-2 inline-block min-w-8 text-right text-lg font-semibold text-rose-600 tabular-nums">{x.n}</span>{x.text}</Link></li>)}
+      </ul>
+    </Card>
   )
 }
 
@@ -106,16 +183,16 @@ function CallLogCard({ me }: { me: User }) {
     >
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <div>
-          <div className="text-xs uppercase tracking-wide text-slate-500">Reached · {CONTACT_GAP_DAYS} days</div>
+          <div className="text-xs text-slate-500">Reached in {CONTACT_GAP_DAYS} days</div>
           <div className={cx('text-xl font-semibold', stats.coverage >= 70 ? 'text-emerald-600' : stats.coverage >= 40 ? 'text-amber-600' : 'text-rose-600')}>{stats.coverage}%</div>
           <div className="text-xs text-slate-500">{stats.students - stats.reached30} students still to reach</div>
         </div>
         <div>
-          <div className="text-xs uppercase tracking-wide text-slate-500">Contacts this week</div>
+          <div className="text-xs text-slate-500">Contacts this week</div>
           <div className="text-xl font-semibold">{stats.contacts7}</div>
         </div>
         <div>
-          <div className="text-xs uppercase tracking-wide text-slate-500">Follow-ups due</div>
+          <div className="text-xs text-slate-500">Follow-ups due</div>
           <div className={cx('text-xl font-semibold', due.some((f) => f.overdue) && 'text-rose-600')}>{due.length}</div>
           <div className="text-xs text-slate-500">{due.filter((f) => f.overdue).length} overdue</div>
         </div>
@@ -139,7 +216,7 @@ function MyGroupsCard({ me, className }: { me: User; className?: string }) {
   const total = patStudentCount(db, me.id)
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 3)
   return (
-    <Card title={`My groups · ${total} students`} className={className} actions={<Link to="/groups" className="text-sm text-brand-600 hover:underline">All groups</Link>}>
+    <Card title={`My groups: ${total} students`} className={className} actions={<Link to="/groups" className="text-sm text-brand-600 hover:underline">All groups</Link>}>
       {groups.length === 0 ? (
         <Empty>No groups yet. You'll see them here once a PAT Admin allocates you.</Empty>
       ) : (
@@ -151,7 +228,7 @@ function MyGroupsCard({ me, className }: { me: User; className?: string }) {
                 <div className="text-xs text-slate-500">{courseName(db, g.courseId)}</div>
               </div>
               <div className="text-right text-xs text-slate-500">
-                <div className={cx(g.classDays.some((d) => d === today) && 'font-medium text-emerald-700')}>{fmtSchedule(g)}{g.classDays.some((d) => d === today) && ' · today'}</div>
+                <div className={cx(g.classDays.some((d) => d === today) && 'font-medium text-emerald-700')}>{fmtSchedule(g)}{g.classDays.some((d) => d === today) && ', today'}</div>
                 <div>{groupStudents(db, g.id).length} students</div>
               </div>
             </li>
@@ -186,6 +263,8 @@ function TeamDashboard({ me }: { me: User }) {
         <Stat label="Ready for allocation" value={ready.length} tone={ready.length ? 'good' : 'default'} hint="Training complete, awaiting a group" />
       </div>
 
+      <KpiStrip me={me} />
+      <NeedsAttention me={me} />
       <div className="mb-5">
         <TodayCard me={me} />
       </div>
@@ -260,7 +339,7 @@ function TeamDashboard({ me }: { me: User }) {
                   <li key={u.id} className="flex items-center gap-4 py-3">
                     <div className="min-w-0 flex-1">
                       <Link to={`/staff/${u.id}`} className="text-sm font-medium hover:text-brand-600">{u.name}</Link>
-                      <div className="text-xs text-slate-500">{campusName(db, u.campusId)} · started {fmtDate(u.startDate)}</div>
+                      <div className="text-xs text-slate-500">{campusName(db, u.campusId)}, started {fmtDate(u.startDate)}</div>
                     </div>
                     <StaffStatusBadge status={u.status} />
                     <div className="w-28">
@@ -299,14 +378,14 @@ function TeamReachCard({ me }: { me: User }) {
   const students = rows.reduce((n, r) => n + r.s.students, 0)
   const reached = rows.reduce((n, r) => n + r.s.reached30, 0)
   return (
-    <Card title={`Students reached in the last ${CONTACT_GAP_DAYS} days · ${students ? Math.round((reached / students) * 100) : 0}%`} actions={<Link to="/call-log" className="text-sm text-brand-600 hover:underline">All call logs</Link>}>
+    <Card title={`Students reached in the last ${CONTACT_GAP_DAYS} days, ${students ? Math.round((reached / students) * 100) : 0}%`} actions={<Link to="/call-log" className="text-sm text-brand-600 hover:underline">All call logs</Link>}>
       <p className="mb-3 text-sm text-slate-500">PATs with the lowest share of students reached:</p>
       <ul className="grid gap-x-8 gap-y-2 text-sm md:grid-cols-2">
         {rows.slice(0, 6).map(({ u, s }) => (
           <li key={u.id} className="flex items-center gap-3">
             <Link to={`/call-log?pat=${u.id}`} className="w-40 truncate hover:text-brand-600">{u.name}</Link>
             <div className="flex-1"><Progress value={s.coverage} tone={s.coverage >= 70 ? 'good' : s.coverage >= 40 ? 'warn' : 'bad'} /></div>
-            <span className="w-24 text-right text-xs tabular-nums text-slate-500">{s.coverage}% · {s.reached30}/{s.students}</span>
+            <span className="w-24 text-right text-xs tabular-nums text-slate-500">{s.coverage}%, {s.reached30}/{s.students}</span>
           </li>
         ))}
       </ul>
@@ -324,7 +403,7 @@ function WellbeingCard({ me }: { me: User }) {
   const comp = compliance(cases, db.wellbeingMeetings)
   return (
     <Card
-      title={`Wellbeing · ${comp.activePlans} student${comp.activePlans === 1 ? '' : 's'} on a plan`}
+      title={`Wellbeing: ${comp.activePlans} student${comp.activePlans === 1 ? '' : 's'} on a plan`}
       className="lg:col-span-2"
       actions={<Link to="/wellbeing" className="text-sm text-brand-600 hover:underline">Open wellbeing</Link>}
     >
@@ -364,12 +443,12 @@ function TeamWellbeingCard({ me }: { me: User }) {
   }
   const worst = [...byPat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
   return (
-    <Card title={`Wellbeing · ${comp.activePlans} students on a plan`} actions={<Link to="/wellbeing" className="text-sm text-brand-600 hover:underline">Open wellbeing</Link>}>
+    <Card title={`Wellbeing: ${comp.activePlans} students on a plan`} actions={<Link to="/wellbeing" className="text-sm text-brand-600 hover:underline">Open wellbeing</Link>}>
       <div className="grid gap-5 md:grid-cols-2">
         <div>
           <div className="mb-1 flex justify-between text-sm"><span>Fortnightly meetings held and logged</span><span className="font-medium tabular-nums">{comp.percent}%</span></div>
           <Progress value={comp.percent} tone={comp.percent >= 85 ? 'good' : comp.percent >= 65 ? 'warn' : 'bad'} />
-          <p className="mt-2 text-xs text-slate-500">{comp.overdueMeetings} meetings not held · {comp.logsOutstanding} waiting to be logged</p>
+          <p className="mt-2 text-xs text-slate-500">{comp.overdueMeetings} meetings not held, {comp.logsOutstanding} waiting to be logged</p>
         </div>
         <div>
           <div className="mb-1 text-sm">PATs with the most urgent wellbeing actions</div>
@@ -399,12 +478,12 @@ function AtRiskCard({ me }: { me: User }) {
   const top = [...atRisk].sort((a, b) => Number(b.noRecentAction) - Number(a.noRecentAction) || (a.att.current ?? 0) - (b.att.current ?? 0)).slice(0, 6)
   return (
     <Card
-      title={`At-risk students · ${atRisk.length} below ${RISK_THRESHOLD}%`}
+      title={`At-risk students: ${atRisk.length} below ${RISK_THRESHOLD}%`}
       className="lg:col-span-2"
       actions={<Link to="/at-risk" className="text-sm text-brand-600 hover:underline">All at-risk students</Link>}
     >
       <p className="mb-3 text-sm text-slate-600">
-        <span className="font-medium text-amber-700">{newly} newly at risk</span> this week ·{' '}
+        <span className="font-medium text-amber-700">{newly} newly at risk</span> this week,{' '}
         <span className={cx(stale > 0 && 'font-medium text-rose-600')}>{stale} with no action in {NO_ACTION_DAYS} days</span>
       </p>
       {top.length === 0 ? (
@@ -434,10 +513,10 @@ function TeamAtRiskCard({ me }: { me: User }) {
   const activeByCampus = new Map<string, number>()
   for (const s of db.students) if (s.status === 'active') activeByCampus.set(campusOf.get(s.groupId) ?? '', (activeByCampus.get(campusOf.get(s.groupId) ?? '') ?? 0) + 1)
   return (
-    <Card title={`At-risk students · ${atRisk.length} below ${RISK_THRESHOLD}%`} actions={<Link to="/at-risk" className="text-sm text-brand-600 hover:underline">All at-risk students</Link>}>
+    <Card title={`At-risk students: ${atRisk.length} below ${RISK_THRESHOLD}%`} actions={<Link to="/at-risk" className="text-sm text-brand-600 hover:underline">All at-risk students</Link>}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+          <thead className="text-left text-xs text-slate-500">
             <tr className="border-b border-slate-100">
               <th className="py-2 pr-4">Campus</th>
               <th className="py-2 pr-4 text-right">At risk</th>
@@ -485,11 +564,11 @@ function NonSubmissionCard({ me }: { me: User }) {
               <div className="mb-1 flex flex-wrap justify-between gap-2">
                 <Link to={`/non-submissions?period=${p.id}`} className="font-medium hover:text-brand-600">{p.name}</Link>
                 <span className={cx(prog.notContacted ? 'text-rose-600' : 'text-emerald-700')}>
-                  {prog.notContacted ? `${prog.notContacted} not contacted yet · follow up by ${fmtDate(p.followUpBy)}` : 'All followed up ✓'}
+                  {prog.notContacted ? `${prog.notContacted} not contacted yet, follow up by ${fmtDate(p.followUpBy)}` : 'All followed up ✓'}
                 </span>
               </div>
               <Progress value={prog.followedUpPct} tone={prog.followedUpPct >= 90 ? 'good' : prog.followedUpPct >= 60 ? 'warn' : 'bad'} />
-              <div className="mt-1 text-xs text-slate-500">{prog.total} missed submissions · {prog.followedUpPct}% followed up · {prog.resolved} resolved</div>
+              <div className="mt-1 text-xs text-slate-500">{prog.total} missed submissions, {prog.followedUpPct}% followed up, {prog.resolved} resolved</div>
             </li>
           )
         })}
@@ -515,7 +594,7 @@ function TeamNonSubmissionCard({ me }: { me: User }) {
               </div>
               <Progress value={prog.followedUpPct} tone={prog.followedUpPct >= 90 ? 'good' : prog.followedUpPct >= 60 ? 'warn' : 'bad'} />
               <div className="mt-1 text-xs text-slate-500">
-                {prog.total} missed · {prog.followedUpPct}% followed up · <span className={cx(prog.notContacted > 0 && 'text-rose-600')}>{prog.notContacted} not contacted</span> · {prog.resolved} resolved
+                {prog.total} missed, {prog.followedUpPct}% followed up, <span className={cx(prog.notContacted > 0 && 'text-rose-600')}>{prog.notContacted} not contacted</span>, {prog.resolved} resolved
               </div>
             </li>
           )
@@ -536,12 +615,12 @@ function LsaCard({ me }: { me: User }) {
   const overdue = due.filter((l) => lsaStatus(l) === 'follow_up_overdue').length
   return (
     <Card
-      title={`LSAs · ${active} active`}
+      title={`LSAs: ${active} active`}
       className={me.role === 'pat' ? 'lg:col-span-2' : undefined}
       actions={<Link to="/lsa" className="text-sm text-brand-600 hover:underline">Open LSAs</Link>}
     >
       <p className="mb-2 text-sm text-slate-600">
-        <span className={cx(overdue > 0 && 'font-medium text-rose-600')}>{overdue} follow-up{overdue === 1 ? '' : 's'} overdue</span> · {due.length - overdue} due in the next {LSA_DUE_SOON_DAYS} days
+        <span className={cx(overdue > 0 && 'font-medium text-rose-600')}>{overdue} follow-up{overdue === 1 ? '' : 's'} overdue</span>, {due.length - overdue} due in the next {LSA_DUE_SOON_DAYS} days
       </p>
       {me.role === 'pat' && due.length > 0 && (
         <ul className="divide-y divide-slate-100">
@@ -573,25 +652,25 @@ function LeaveCard({ me }: { me: User }) {
     <Card title="Leave and cover" className="lg:col-span-2" actions={<Link to="/leave" className="text-sm text-brand-600 hover:underline">Open leave</Link>}>
       <div className="grid gap-5 md:grid-cols-3">
         <div>
-          <div className="mb-1 text-xs font-medium tracking-wide text-slate-500 uppercase">Cover requests for you</div>
+          <div className="mb-1 text-xs font-medium text-slate-500">Cover requests for you</div>
           {asks.length === 0 ? <p className="text-sm text-slate-500">None waiting ✓</p> : (
             <ul className="space-y-1 text-sm">
               {asks.map((c) => (
-                <li key={c.id}><Link to="/leave" className="font-medium text-amber-700 hover:underline">{weekdayOf(c.date)} {fmtDate(c.date)}</Link> · {db.groups.find((g) => g.id === c.groupId)?.code} for {db.users.find((u) => u.id === db.leaveRequests.find((r) => r.id === c.leaveId)?.requesterId)?.name}</li>
+                <li key={c.id}><Link to="/leave" className="font-medium text-amber-700 hover:underline">{weekdayOf(c.date)} {fmtDate(c.date)}</Link>, {db.groups.find((g) => g.id === c.groupId)?.code} for {db.users.find((u) => u.id === db.leaveRequests.find((r) => r.id === c.leaveId)?.requesterId)?.name}</li>
               ))}
             </ul>
           )}
         </div>
         <div>
-          <div className="mb-1 text-xs font-medium tracking-wide text-slate-500 uppercase">You're covering</div>
+          <div className="mb-1 text-xs font-medium text-slate-500">You're covering</div>
           {covering.length === 0 ? <p className="text-sm text-slate-500">No upcoming cover</p> : (
             <ul className="space-y-1 text-sm">
-              {covering.slice(0, 4).map((c) => <li key={c.id}>{weekdayOf(c.date)} {fmtDate(c.date)} · <span className="font-mono text-xs">{db.groups.find((g) => g.id === c.groupId)?.code}</span></li>)}
+              {covering.slice(0, 4).map((c) => <li key={c.id}>{weekdayOf(c.date)} {fmtDate(c.date)}, <span className="font-mono text-xs">{db.groups.find((g) => g.id === c.groupId)?.code}</span></li>)}
             </ul>
           )}
         </div>
         <div>
-          <div className="mb-1 text-xs font-medium tracking-wide text-slate-500 uppercase">Your leave</div>
+          <div className="mb-1 text-xs font-medium text-slate-500">Your leave</div>
           {mine.length === 0 ? <p className="text-sm text-slate-500">No upcoming leave</p> : (
             <ul className="space-y-1.5 text-sm">
               {mine.map((r) => <li key={r.id} className="flex flex-wrap items-center gap-2">{fmtRange(r.startDate, r.endDate)} <LeaveStatusBadge r={r} /></li>)}
@@ -610,12 +689,12 @@ function ProbationDueCard() {
   if (rows.length === 0) return null
   return (
     <div className="mb-5">
-      <Card title={`Probation · ${rows.length} need${rows.length === 1 ? 's' : ''} you`} actions={<Link to="/probation" className="text-sm text-brand-600 hover:underline">Open probation</Link>}>
+      <Card title={`Probation: ${rows.length} need${rows.length === 1 ? 's' : ''} you`} actions={<Link to="/probation" className="text-sm text-brand-600 hover:underline">Open probation</Link>}>
         <ul className="divide-y divide-slate-100 text-sm">
           {rows.map((r) => (
             <li key={r.user.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
               <Link to={`/probation?open=${r.user.id}`} className="w-44 font-medium hover:text-brand-600">{r.user.name}</Link>
-              <span className="text-slate-500">{campusName(db, r.user.campusId)} · {r.daysLeft < 0 ? `ended ${-r.daysLeft} days ago` : r.daysLeft === 0 ? 'ends today' : `ends in ${r.daysLeft} days`}</span>
+              <span className="text-slate-500">{campusName(db, r.user.campusId)}, {r.daysLeft < 0 ? `ended ${-r.daysLeft} days ago` : r.daysLeft === 0 ? 'ends today' : `ends in ${r.daysLeft} days`}</span>
               <span className="ml-auto"><ProbationBadge status={r.status} /></span>
             </li>
           ))}
@@ -631,7 +710,7 @@ function LeaveApprovalsCard({ me }: { me: User }) {
   if (me.role !== 'lead' && !isTop(me.role)) return null
   return (
     <div className="mb-5">
-      <Card title={`Leave waiting for your approval · ${waiting.length}`} actions={<Link to="/leave" className="text-sm text-brand-600 hover:underline">Open leave</Link>}>
+      <Card title={`Leave waiting for your approval: ${waiting.length}`} actions={<Link to="/leave" className="text-sm text-brand-600 hover:underline">Open leave</Link>}>
         {waiting.length === 0 ? <Empty>Nothing waiting. ✓</Empty> : (
           <ul className="divide-y divide-slate-100 text-sm">
             {waiting.map((r) => {
@@ -640,7 +719,7 @@ function LeaveApprovalsCard({ me }: { me: User }) {
                 <li key={r.id} className="flex flex-wrap items-center gap-x-4 py-2">
                   <span className="w-44 font-medium">{db.users.find((u) => u.id === r.requesterId)?.name}</span>
                   <span>{fmtRange(r.startDate, r.endDate)}</span>
-                  <span className="text-slate-500">{LEAVE_TYPE_LABEL[r.type]} · {slots.length ? `all ${slots.length} covers accepted` : 'no cover needed'}</span>
+                  <span className="text-slate-500">{LEAVE_TYPE_LABEL[r.type]}, {slots.length ? `all ${slots.length} covers accepted` : 'no cover needed'}</span>
                   <span className="ml-auto"><LeaveStatusBadge r={r} /></span>
                 </li>
               )
@@ -660,7 +739,7 @@ function TodayCard({ me, className }: { me: User; className?: string }) {
   const dueToday = tasks.filter((t) => bucketOf(t, today) === 'today').length
   return (
     <Card
-      title={`My tasks · ${overdue} overdue · ${dueToday} due today`}
+      title={`My tasks: ${overdue} overdue, ${dueToday} due today`}
       className={className}
       actions={<Link to="/tasks" className="text-sm text-brand-600 hover:underline">All {tasks.length} tasks</Link>}
     >

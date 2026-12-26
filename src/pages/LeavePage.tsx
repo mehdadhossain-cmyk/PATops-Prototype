@@ -79,7 +79,7 @@ function RequestList({ requests, onOpen, showRequester, empty }: { requests: Lea
               <button onClick={() => onOpen(r.id)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 py-3 text-left hover:bg-slate-50">
                 {showRequester && <span className="w-44 font-medium">{u.name}<span className="block text-xs font-normal text-slate-500">{campusName(db, u.campusId)}</span></span>}
                 <span className="w-56 font-medium">{fmtRange(r.startDate, r.endDate)}</span>
-                <span className="w-44 text-sm text-slate-600">{LEAVE_TYPE_LABEL[r.type]} · {days} day{days === 1 ? '' : 's'}</span>
+                <span className="w-44 text-sm text-slate-600">{LEAVE_TYPE_LABEL[r.type]}, {days} day{days === 1 ? '' : 's'}</span>
                 <span className="text-sm text-slate-500">{slots.length ? `${slots.filter((s) => s.status === 'accepted').length}/${slots.length} covers accepted` : 'No cover needed'}</span>
                 {slots.some((s) => s.status === 'declined') && r.status === 'awaiting_cover' && <Badge tone="red">A cover declined</Badge>}
                 <span className="ml-auto"><LeaveStatusBadge r={r} /></span>
@@ -122,9 +122,9 @@ function CoverRequests({ onOpen }: { onOpen: (id: string) => void }) {
                 <li key={c.id} className="py-3">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <div className="min-w-60 flex-1 text-sm">
-                      <div className="font-medium">{weekdayOf(c.date)} {fmtDate(c.date)} · <span className="font-mono">{g.code}</span> {g.startTime}–{g.endTime}</div>
+                      <div className="font-medium">{weekdayOf(c.date)} {fmtDate(c.date)}, <span className="font-mono">{g.code}</span> {g.startTime}–{g.endTime}</div>
                       <div className="text-slate-500">
-                        For {userName(db, r.requesterId)} ({LEAVE_TYPE_LABEL[r.type].toLowerCase()} {fmtRange(r.startDate, r.endDate)}) · {campusName(db, g.campusId)} ·{' '}
+                        For {userName(db, r.requesterId)} ({LEAVE_TYPE_LABEL[r.type].toLowerCase()} {fmtRange(r.startDate, r.endDate)}), {campusName(db, g.campusId)},{' '}
                         <button className="text-brand-600 hover:underline" onClick={() => onOpen(r.id)}>details</button>
                       </div>
                     </div>
@@ -159,7 +159,7 @@ function CoverRequests({ onOpen }: { onOpen: (id: string) => void }) {
                 <li key={c.id} className="flex flex-wrap items-center gap-x-4 py-2">
                   <span className="w-40 font-medium">{weekdayOf(c.date)} {fmtDate(c.date)}</span>
                   <span className="font-mono">{g.code}</span>
-                  <span className="text-slate-500">{g.startTime}–{g.endTime} · {campusName(db, g.campusId)} · for {userName(db, r.requesterId)}</span>
+                  <span className="text-slate-500">{g.startTime}–{g.endTime}, {campusName(db, g.campusId)}, for {userName(db, r.requesterId)}</span>
                   <span className="ml-auto"><LeaveStatusBadge r={r} /></span>
                 </li>
               )

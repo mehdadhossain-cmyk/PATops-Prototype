@@ -68,7 +68,7 @@ export function AttendanceChart({ history, intakeStart }: { history: AttendanceR
       {asTable ? (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+            <thead className="text-left text-xs text-slate-500">
               <tr className="border-b border-slate-100"><th className="py-1.5 pr-4">Week ending</th>{intakeStart && <th className="py-1.5 pr-4">Teaching week</th>}<th className="py-1.5 pr-4 text-right">Overall attendance</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -121,9 +121,9 @@ export function AttendanceChart({ history, intakeStart }: { history: AttendanceR
               className="pointer-events-none absolute z-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md"
               style={{ left: Math.min(Math.max(x(hover) - 70, 0), width - 150), top: Math.max(0, y(history[hover].overall) - 62) }}
             >
-              <div className="text-slate-500">{label(history[hover])} · week ending {fmtDate(history[hover].weekEnding)}</div>
+              <div className="text-slate-500">{label(history[hover])}, week ending {fmtDate(history[hover].weekEnding)}</div>
               <div className={cx('text-sm font-semibold tabular-nums', history[hover].overall < RISK_THRESHOLD ? 'text-rose-600' : 'text-slate-900')}>
-                {history[hover].overall}% overall{history[hover].overall < RISK_THRESHOLD && ' · at risk'}
+                {history[hover].overall}% overall{history[hover].overall < RISK_THRESHOLD && ', at risk'}
               </div>
             </div>
           )}
