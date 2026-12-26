@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WellbeingCase, WellbeingMeeting } from './types'
-import { caseActions, compliance, nextOpenCycle, planCycles } from './wellbeing'
+import { caseActions, compliance, cycleDue, nextOpenCycle, planCycles } from './wellbeing'
 
 const now = new Date('2026-09-25T12:00:00')
 const plan = (p: Partial<WellbeingCase> = {}): WellbeingCase => ({
@@ -23,6 +23,22 @@ describe('planCycles', () => {
     ]
     const cycles = planCycles(plan(), ms, now)
     expect(cycles.map((c) => c.status)).toEqual(['complete', 'log_overdue', 'overdue', 'log_pending', 'due'])
+  })
+  it('counts whole calendar days, whatever the time of day or clock change', () => {
+    // First fortnight is due 7 Aug: "due" from 31 Jul to 10 Aug, then overdue.
+    const statusAt = (iso: string) => planCycles(plan(), [], new Date(iso))[0].status
+    for (const time of ['00:30:00', '12:00:00', '23:30:00']) {
+      expect(statusAt(`2026-07-30T${time}`)).toBe('upcoming')
+      expect(statusAt(`2026-07-31T${time}`)).toBe('due')
+      expect(statusAt(`2026-08-10T${time}`)).toBe('due')
+      expect(statusAt(`2026-08-11T${time}`)).toBe('overdue')
+    }
+  })
+  it('keeps due dates on the same weekday across the October clock change', () => {
+    const due = cycleDue(plan({ planStart: '2026-10-16' }), 0)
+    expect(due.toISOString().slice(0, 10)).toBe('2026-10-30')
+    // Seven days ahead of 30 Oct is 23 Oct, although the clocks change in between.
+    expect(planCycles(plan({ planStart: '2026-10-16' }), [], new Date('2026-10-23T09:00:00'))[0].status).toBe('due')
   })
   it('has no fortnights before approval', () => {
     expect(planCycles(plan({ status: 'submitted', planStart: null }), [], now)).toEqual([])

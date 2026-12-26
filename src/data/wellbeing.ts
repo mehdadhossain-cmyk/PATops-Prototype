@@ -12,7 +12,8 @@ export const LOG_DEADLINE_DAYS = 2
 export const FORM_CHASE_DAYS = 7
 
 const day = 24 * 60 * 60 * 1000
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
+/** The user's calendar date, as UTC midnight. Due dates are stored that way too, so day counts stay whole in any time zone. */
+const startOfDay = (d: Date) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
 
 export type CycleStatus = 'upcoming' | 'due' | 'overdue' | 'log_pending' | 'log_overdue' | 'complete'
 
