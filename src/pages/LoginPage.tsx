@@ -45,7 +45,7 @@ export function LoginPage() {
           </div>
 
           <Link to="/demo" className="mb-5 flex items-center justify-between gap-4 rounded-lg bg-brand-50 p-4 text-sm text-brand-900 hover:bg-brand-100">
-            <span><strong>New here? Follow a guided journey.</strong> Six short walkthroughs, about two minutes each.</span>
+            <span><strong>New here? Follow a guided journey.</strong> Eight short walkthroughs, about two minutes each.</span>
             <span className="font-medium whitespace-nowrap text-brand-700">See the journeys</span>
           </Link>
 

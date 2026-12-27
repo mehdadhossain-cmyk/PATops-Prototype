@@ -52,6 +52,7 @@ The sign-in screen lets you pick any seeded user to see the app from their point
 | 13 | **PAT team requirements**: absence contact list, support and referrals, temporary cover, KPI dashboard, training sign-off, full student record, guided journeys | ✅ Done |
 | 14 | **Weekly check**: escalations with a decision, saved weekly reports, sign-off by each PAT Lead, targets for each lead | ✅ Done |
 | 15 | **August 2026 PAT KPIs and attendance policy**: 13 high-risk factors, confidential tracker, official KPI targets, attendance stages, authorised absence, checks and tutorials | ✅ Done |
+| 16 | **Risk dates**: identification date, resolution date and days open for every risk, date filters and a time-to-resolve report | ✅ Done |
 
 ## Step 1: what you can test
 
@@ -156,6 +157,7 @@ The wellbeing process: **form sent → form returned → wellbeing team decision
   - their retention stage and last action.
 
   Filters: newly at risk, no action in 14 days, campus, intake, stage. The list can be exported to CSV.
+- **Risk dates** lists every open and resolved risk with the day it was identified, the day it was resolved and the days open. Filter by status or either date. The table above it shows how long each risk factor takes to resolve. Both can be exported to Excel.
 - **Recovered** lists students who no longer have a risk factor but whose retention case is still open, so an admin can confirm and resolve it.
 
 **Student page: Attendance and retention**
@@ -373,6 +375,7 @@ Rules used:
 
 - Contact is due the same day or by the end of the next working day (Monday to Friday, not bank holidays). Authorised absence and cancelled classes do not count. Registers nobody has marked are listed separately.
 - Any one of the 13 high-risk factors in KPI 10a puts a student on the at-risk list. Attendance of exactly 65% counts. Factors 1, 2, 4, 5 and a late support plan follow-up are found by the system. Staff record the others with evidence, an action, a person responsible and a review date, and must say how a factor was resolved to clear it.
+- A risk is identified on the day its rule is met: the week ending date for attendance, the last class of the second missed week, the deadline for a missed assessment, or the date staff enter. The system finds the resolution date for automatic risks, and staff enter it with a reason for the others. A support plan follow-up only shows as a resolved risk if it was completed after this was added.
 - Factors 10 to 12 are confidential. Without the Confidential tracker permission, staff see only that a confidential concern exists.
 - Attendance stages follow the attendance policy: a letter within 1 working day, a meeting within 5, and the next stage only after 2 teaching weeks. A withdrawal referral needs three letters, three contact attempts and a Stage 3 review.
 - A PAT can approve an absence of up to 5 teaching days, the Attendance and Engagement Team Lead a longer one, and the Head of Academic Services anything above 3 teaching weeks in a year. In the demo, PAT Admins with attendance access act for the Team Lead, and the PAT Manager for the Head of Academic Services.

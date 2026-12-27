@@ -1,7 +1,7 @@
 // Attendance and at-risk rules.
 import { RESOLVED_STATUSES, type AttendanceRecord, type DbState, type RetentionStage, type RiskFactor, type RiskFlag, type RiskNote, type Student, type User } from './types'
-import { weeksAbsent } from './absence'
-import { localDate } from './dates'
+import { absenceRuns, weeksAbsent } from './absence'
+import { daysBetween, localDate, plusDays } from './dates'
 import { can, visibleStudents } from './logic'
 
 /** Students at or below this overall attendance are at risk (high-risk factor 1). */
@@ -88,7 +88,11 @@ export function lastActionAt(db: DbState, studentId: string): string | null {
 
 export interface ActiveFactor {
   factor: RiskFactor
+  /** When the situation started. */
   since: string | null
+  /** The day the rule for this factor was met. Not shown for a confidential concern. */
+  identifiedOn: string | null
+  daysOpen: number | null
   detail: string
   /** Set when staff recorded it, so it can be cleared. */
   flagId?: string
@@ -117,15 +121,16 @@ export function studentFactors(db: DbState, studentId: string, now = new Date(),
   const today = localDate(now)
   const out: ActiveFactor[] = []
   const factor = (id: string) => db.riskFactors.find((f) => f.id === id && f.active)
-  const add = (id: string, since: string | null, detail: string) => {
+  const dates = (identifiedOn: string | null) => ({ identifiedOn, daysOpen: identifiedOn ? Math.max(0, daysBetween(identifiedOn, today)) : null })
+  const add = (id: string, since: string | null, detail: string, identifiedOn = since) => {
     const f = factor(id)
-    if (f) out.push({ factor: f, since, detail })
+    if (f) out.push({ factor: f, since, detail, ...dates(identifiedOn) })
   }
 
   const att = attendanceSummary(db, studentId)
   if (att.atRisk) add('attendance', att.history.at(-att.weeksBelow)?.weekEnding ?? null, `${att.current}% overall`)
-  const streak = weeksAbsent(db, studentId, s.groupId, now)
-  if (streak.weeks >= RISK_WEEKS_ABSENT) add('weeks_absent', streak.since, `${streak.weeks} weeks in a row`)
+  const run = absenceRuns(db, studentId, s.groupId, now, true)[0]
+  if (run && run.weeks >= RISK_WEEKS_ABSENT) add('weeks_absent', run.since, `${run.weeks} weeks in a row`, run.secondWeekOn)
   const missed = outstandingWork(db, studentId)
   if (missed.length) {
     const deadline = (id: string) => db.submissionPeriods.find((p) => p.id === id)?.deadline ?? null
@@ -136,15 +141,15 @@ export function studentFactors(db: DbState, studentId: string, now = new Date(),
     if (several) add('several_outstanding', deadline(several[0]), `${several[1]} in the same period`)
   }
   const lsa = lateSupportPlan(db, studentId, today)
-  if (lsa) add('support_plan', lsa.nextFollowUp, 'Support plan follow-up is late')
+  if (lsa?.nextFollowUp) add('support_plan', lsa.nextFollowUp, 'Support plan follow-up is late', plusDays(lsa.nextFollowUp, 1))
   for (const f of db.riskFlags) {
     if (f.studentId !== studentId || f.clearedAt) continue
     const def = factor(f.factorId)
-    if (def) out.push({ factor: def, since: f.since, detail: f.note, flag: f, flagId: f.id })
+    if (def) out.push({ factor: def, since: f.since, detail: f.note, flag: f, flagId: f.id, ...dates(f.since) })
   }
   out.sort((a, b) => (a.factor.no ?? 99) - (b.factor.no ?? 99))
   if (canSeeConfidential(viewer) || !out.some((f) => f.factor.confidential)) return out
-  return [...out.filter((f) => !f.factor.confidential), { factor: confidentialFactor, since: null, detail: 'Details are in the confidential tracker' }]
+  return [...out.filter((f) => !f.factor.confidential), { factor: confidentialFactor, since: null, identifiedOn: null, daysOpen: null, detail: 'Details are in the confidential tracker' }]
 }
 
 /** Latest comment from each side. PAT notes and PAT Admin reviews are shown separately. */

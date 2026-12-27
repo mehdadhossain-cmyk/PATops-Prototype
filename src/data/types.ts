@@ -441,6 +441,8 @@ export interface LsaUpdate {
   at: string
   by: string
   summary: string
+  /** Set when this change ended a late follow-up, with the day it became late. */
+  lateSince?: string
 }
 
 export type LeaveType = 'annual' | 'toil' | 'medical_appointment' | 'unpaid' | 'other'
@@ -692,6 +694,8 @@ export interface RiskFlag {
   reviewDate?: string | null
   responsible?: string
   clearedReason?: string
+  /** The day the risk was resolved. Older entries only have clearedAt. */
+  resolvedOn?: string
 }
 
 // ---- Support, referrals, student finance and results ---------------------------

@@ -45,8 +45,8 @@ export function fullTimeline(db: DbState, studentId: string, viewer?: User | nul
   for (const f of db.riskFlags) if (f.studentId === studentId) {
     const def = db.riskFactors.find((x) => x.id === f.factorId)
     if (def?.confidential && !canSeeConfidential(viewer)) continue
-    out.push({ id: f.id, at: f.since, kind: 'risk', title: `Risk factor: ${def?.label ?? ''}`, detail: f.note, by: f.recordedBy })
-    if (f.clearedAt) out.push({ id: `${f.id}-c`, at: f.clearedAt, kind: 'risk', title: `Risk factor cleared: ${def?.label ?? ''}`, detail: f.clearedReason ?? '', by: null })
+    out.push({ id: f.id, at: f.since, kind: 'risk', title: `Risk identified: ${def?.label ?? ''}`, detail: f.note, by: f.recordedBy })
+    if (f.clearedAt) out.push({ id: `${f.id}-c`, at: f.resolvedOn ?? f.clearedAt, kind: 'risk', title: `Risk resolved: ${def?.label ?? ''}`, detail: f.clearedReason ?? '', by: null })
   }
   for (const c of db.stageCases) if (c.studentId === studentId) {
     for (const s of c.steps) {

@@ -22,7 +22,7 @@ import { buildTasksSeed } from './seedTasks'
 import { buildAllocationSeed } from './seedAllocation'
 import { buildProbationSeed } from './probation'
 import { addEbsSeed, type BeforeEbs } from './seedEbs'
-import { addPolicySeed } from './seedPolicy'
+import { addPolicySeed, addResolvedRisks } from './seedPolicy'
 import { addWeeklySeed } from './seedWeekly'
 
 export const DB_VERSION = 14
@@ -354,7 +354,7 @@ export function buildSeed(): DbState {
     trainingProgress: buildProgress(users),
     audit: [],
   }
-  return addPolicySeed(addWeeklySeed(addEbsSeed(base)))
+  return addResolvedRisks(addPolicySeed(addWeeklySeed(addEbsSeed(base))))
 }
 
 /**

@@ -6,14 +6,16 @@ import { WellbeingBadge } from '../components/Wellbeing'
 import { Badge, Button, Card, Empty, Input, PageHeader, Select, Stat, Tabs, cx } from '../components/ui'
 import { campusName, can, daysSince, fmtDate, isTop, intakeLabel, seesAllCampuses, studentName, userName, visibleStudents } from '../data/logic'
 import { canSeeConfidential, CONFIDENTIAL_ID, latestComments, latestWeekEnding, NO_ACTION_DAYS, RISK_WEEKS_ABSENT, RISK_THRESHOLD, riskRows, type RiskRow } from '../data/risk'
-import { STAGE_LABEL, type RetentionStage } from '../data/types'
+import { STAGE_LABEL, type RetentionStage, type Student } from '../data/types'
 import { activePlanStudentIds } from '../data/wellbeing'
 import { downloadExcel } from '../lib/excel'
+import { daysLabel, RiskDates } from '../components/RiskDates'
+import { riskDates } from '../data/riskDates'
 import { RiskFactorsModal } from '../components/RiskFactors'
 import { lastContact } from '../data/absence'
 import { useDb } from '../store/db'
 
-type Tab = 'risk' | 'recovering'
+type Tab = 'risk' | 'recovering' | 'dates'
 const PAGE = 50
 
 export function AtRiskPage() {
@@ -31,6 +33,7 @@ export function AtRiskPage() {
   const [limit, setLimit] = useState(PAGE)
 
   const { atRisk, recovering } = useMemo(() => (me ? riskRows(db, me) : { atRisk: [], recovering: [] }), [db, me])
+  const periods = useMemo(() => (me && tab === 'dates' ? riskDates(db, me) : []), [db, me, tab])
   const groupById = useMemo(() => new Map(db.groups.map((g) => [g.id, g])), [db.groups])
   const onPlan = useMemo(() => activePlanStudentIds(db), [db])
   if (!me) return null
@@ -38,18 +41,19 @@ export function AtRiskPage() {
   const activeCount = visibleStudents(db, me).filter((s) => s.status === 'active').length
   const week = latestWeekEnding(db)
 
+  const matchesStudent = (s: Student) => {
+    const g = groupById.get(s.groupId)
+    return (!q || `${studentName(s)} ${s.ebsPersonCode}`.toLowerCase().includes(q.toLowerCase())) && (!campus || g?.campusId === campus) && (!intake || g?.intakeId === intake) && (!groupId || s.groupId === groupId)
+  }
   const rows = (tab === 'risk' ? atRisk : recovering)
-    .filter((r) => !q || `${studentName(r.student)} ${r.student.ebsPersonCode}`.toLowerCase().includes(q.toLowerCase()))
-    .filter((r) => !campus || groupById.get(r.student.groupId)?.campusId === campus)
-    .filter((r) => !intake || groupById.get(r.student.groupId)?.intakeId === intake)
+    .filter((r) => matchesStudent(r.student))
     .filter((r) => !stage || r.stage === stage)
     .filter((r) => !factor || r.factors.some((f) => f.factor.id === factor))
-    .filter((r) => !groupId || r.student.groupId === groupId)
     .filter((r) => !onlyNew || r.att.newlyAtRisk)
     .filter((r) => !onlyStale || r.noRecentAction)
     .sort((a, b) => (a.att.current ?? 0) - (b.att.current ?? 0))
 
-  const groups = [...new Set([...atRisk, ...recovering].map((r) => r.student.groupId))].map((id) => groupById.get(id)!).sort((a, b) => a.code.localeCompare(b.code))
+  const groups = [...new Set([...atRisk, ...recovering, ...periods].map((r) => r.student.groupId))].map((id) => groupById.get(id)!).sort((a, b) => a.code.localeCompare(b.code))
   const exportExcel = () =>
     downloadExcel(`risk-tracker-${week ?? 'students'}.xlsx`, [{
       name: tab === 'risk' ? 'At risk' : 'Recovering',
@@ -59,7 +63,7 @@ export function AtRiskPage() {
         const c = latestComments(db, r.student.id)
         const last = lastContact(db, r.student.id)
         return [studentName(r.student), r.student.ebsPersonCode, r.student.uniStudentId, g?.code ?? '', g ? campusName(db, g.campusId) : '', userName(db, g?.patId ?? null),
-          r.att.current, r.att.change, r.weeksAbsent, r.factors.map((f) => `${f.factor.label}${f.since ? ` since ${f.since}` : ''}`).join('; '), c.pat?.text ?? '', c.admin?.text ?? '',
+          r.att.current, r.att.change, r.weeksAbsent, r.factors.map((f) => `${f.factor.label}${f.identifiedOn ? ` (identified ${f.identifiedOn}, open ${daysLabel(f.daysOpen)})` : ''}`).join('; '), c.pat?.text ?? '', c.admin?.text ?? '',
           last ? fmtDate(last.at) : 'None', last?.followUpDate ?? '', STAGE_LABEL[r.stage], onPlan.has(r.student.id) ? 'Yes' : '']
       }),
     }])
@@ -73,7 +77,7 @@ export function AtRiskPage() {
           <>
             {can(me, 'attendance') && <Link to="/attendance"><Button variant="secondary">Upload attendance</Button></Link>}
             {(isTop(me.role) || can(me, 'attendance')) && <Button variant="secondary" onClick={() => setSettings(true)}>Risk factors</Button>}
-            <Button variant="secondary" onClick={exportExcel}>Export to Excel</Button>
+            {tab !== 'dates' && <Button variant="secondary" onClick={exportExcel}>Export to Excel</Button>}
           </>
         }
       />
@@ -87,9 +91,11 @@ export function AtRiskPage() {
 
       <Card>
         <div className="mb-4 flex flex-wrap items-center gap-3">
-          <Tabs value={tab} onChange={(t) => { setTab(t); setLimit(PAGE) }} options={[{ value: 'risk', label: `At risk (${atRisk.length})` }, { value: 'recovering', label: `Recovered (${recovering.length})` }]} />
+          <Tabs value={tab} onChange={(t) => { setTab(t); setLimit(PAGE); if (t === 'dates' && factor === CONFIDENTIAL_ID) setFactor('') }} options={[{ value: 'risk', label: `At risk (${atRisk.length})` }, { value: 'recovering', label: `Recovered (${recovering.length})` }, { value: 'dates', label: 'Risk dates' }]} />
+          {tab !== 'dates' && <>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)} /> Newly at risk</label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyStale} onChange={(e) => setOnlyStale(e.target.checked)} /> No action in {NO_ACTION_DAYS} days</label>
+          </>}
         </div>
         <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Input id="risk-q" placeholder="Search name or EBS code…" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE) }} />
@@ -110,15 +116,17 @@ export function AtRiskPage() {
           <Select id="risk-factor" aria-label="Risk factor" value={factor} onChange={(e) => setFactor(e.target.value)}>
             <option value="">All risk factors</option>
             {db.riskFactors.filter((f) => f.active && (!f.confidential || canSeeConfidential(me))).map((f) => <option key={f.id} value={f.id}>{f.no ? `${f.no}. ` : ''}{f.label}</option>)}
-            {!canSeeConfidential(me) && <option value={CONFIDENTIAL_ID}>Confidential concern</option>}
+            {tab !== 'dates' && !canSeeConfidential(me) && <option value={CONFIDENTIAL_ID}>Confidential concern</option>}
           </Select>
-          <Select id="risk-stage-filter" value={stage} onChange={(e) => setStage(e.target.value as RetentionStage | '')}>
+          {tab !== 'dates' && <Select id="risk-stage-filter" value={stage} onChange={(e) => setStage(e.target.value as RetentionStage | '')}>
             <option value="">All stages</option>
             {(Object.keys(STAGE_LABEL) as RetentionStage[]).map((k) => <option key={k} value={k}>{STAGE_LABEL[k]}</option>)}
-          </Select>
+          </Select>}
         </div>
 
-        {rows.length === 0 ? (
+        {tab === 'dates' ? (
+          <RiskDates rows={periods.filter((r) => matchesStudent(r.student) && (!factor || r.factor.id === factor))} />
+        ) : rows.length === 0 ? (
           <Empty>{tab === 'risk' ? 'No at-risk students match these filters.' : 'Nobody is waiting to be resolved.'}</Empty>
         ) : (
           <div className="overflow-x-auto">
@@ -139,7 +147,7 @@ export function AtRiskPage() {
             </table>
           </div>
         )}
-        {rows.length > limit && (
+        {tab !== 'dates' && rows.length > limit && (
           <div className="mt-4 text-center">
             <Button variant="secondary" onClick={() => setLimit((l) => l + PAGE * 2)}>Show more ({rows.length - limit} remaining)</Button>
           </div>
@@ -167,7 +175,7 @@ function Row({ r, staff, onPlan }: { r: RiskRow; staff: boolean; onPlan: boolean
       <td className="py-2.5 pr-4"><AttendanceValue value={r.att.current} change={r.att.change} /><div className="mt-1"><Sparkline history={r.att.history} /></div></td>
       <td className="py-2.5 pr-4">
         <ul className="space-y-1">
-          {r.factors.map((f) => <li key={f.flagId ?? f.factor.id}><span className="block">{f.factor.label}</span>{f.since && <span className="block text-xs text-slate-500">since {fmtDate(f.since)}</span>}</li>)}
+          {r.factors.map((f) => <li key={f.flagId ?? f.factor.id}><span className="block">{f.factor.label}</span>{f.identifiedOn && <span className="block text-xs text-slate-500">Identified {fmtDate(f.identifiedOn)}, open {daysLabel(f.daysOpen)}</span>}</li>)}
         </ul>
       </td>
       <td className="max-w-xs py-2.5 pr-4">

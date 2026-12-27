@@ -1,7 +1,7 @@
 // Daily absence rules: who was absent, who should contact them, and by when.
 // Nothing is ticked off by hand. Saving a contact in the call log completes the absence.
 import type { CommLog, DbState, Group, Register, User } from './types'
-import { isBreak, isCoverActive, localDate, nextWorkingDay, plusDays, weekday, weekStart } from './dates'
+import { isCoverActive, localDate, nextWorkingDay, plusDays, weekday, weekStart } from './dates'
 import { visibleGroups } from './logic'
 
 /** Absences stay on the contact list this long; older ones only count in the reports. */
@@ -151,12 +151,22 @@ function registersByGroup(registers: Register[]): Map<string, Register[]> {
   return m
 }
 
+export interface AbsenceRun {
+  weeks: number
+  /** First missed class. */
+  since: string
+  /** Last class of the second missed week, when the run became a risk. */
+  secondWeekOn: string | null
+  /** Set when the run is over. */
+  ended: { on: string; reason: string } | null
+}
+
 /**
- * Consecutive weeks a student missed every class, counting back from the latest week.
+ * Runs of weeks in which a student missed every class, latest first.
  * Weeks with no class or no marked register are skipped, a term break restarts the count, and
  * attending or an authorised absence ends it. The current week counts once all its classes are over.
  */
-export function weeksAbsent(db: DbState, studentId: string, groupId: string, now = new Date()): { weeks: number; since: string | null } {
+export function absenceRuns(db: DbState, studentId: string, groupId: string, now = new Date(), currentOnly = false): AbsenceRun[] {
   const today = localDate(now)
   const group = db.groups.find((g) => g.id === groupId)
   const weeks = new Map<string, Register[]>()
@@ -165,21 +175,45 @@ export function weeksAbsent(db: DbState, studentId: string, groupId: string, now
     const k = weekStart(r.date)
     weeks.set(k, [...(weeks.get(k) ?? []), r])
   }
-  if (!group || weeks.size === 0) return { weeks: 0, since: null }
+  if (!group || weeks.size === 0) return []
   const first = [...weeks.keys()].sort()[0]
-  let count = 0
-  let since: string | null = null
-  for (let w = weekStart(today); w >= first; w = plusDays(w, -7)) {
-    if (isBreak(w, db.calendar)) break
-    const marked = (weeks.get(w) ?? []).filter((r) => r.state === 'marked')
-    if (marked.length === 0) continue
-    const mine = marked.map((r) => r.absences.find((a) => a.studentId === studentId))
-    if (mine.some((a) => !a || a.authorised)) break
-    if (w === weekStart(today) && classDatesLeft(group, today)) continue
-    count++
-    since = marked.map((r) => r.date).sort()[0]
+  const runs: AbsenceRun[] = []
+  // Dates of the missed classes in each week of the run being read, latest week first.
+  let missed: string[][] = []
+  let ended: AbsenceRun['ended'] = null
+  const close = () => {
+    if (missed.length) runs.push({ weeks: missed.length, since: missed.at(-1)![0], secondWeekOn: missed.at(-2)?.at(-1) ?? null, ended })
+    missed = []
   }
-  return { weeks: count, since }
+  for (let w = weekStart(today); w >= first; w = plusDays(w, -7)) {
+    const pause = db.calendar.breaks.find((b) => w >= b.from && w <= b.to)
+    if (pause) {
+      close()
+      if (currentOnly) return runs
+      ended = { on: pause.from, reason: `${pause.name}, the count starts again` }
+      continue
+    }
+    const marked = (weeks.get(w) ?? []).filter((r) => r.state === 'marked').sort((a, b) => a.date.localeCompare(b.date))
+    if (marked.length === 0) continue
+    const mine = marked.map((r) => ({ date: r.date, absence: r.absences.find((a) => a.studentId === studentId) }))
+    const over = mine.find((m) => !m.absence || m.absence.authorised)
+    if (over) {
+      close()
+      if (currentOnly) return runs
+      ended = { on: over.date, reason: over.absence ? 'Authorised absence' : 'Attended class' }
+      continue
+    }
+    if (w === weekStart(today) && classDatesLeft(group, today)) continue
+    missed.push(mine.map((m) => m.date))
+  }
+  close()
+  return runs
+}
+
+/** Consecutive weeks a student missed every class, counting back from the latest week. */
+export function weeksAbsent(db: DbState, studentId: string, groupId: string, now = new Date()): { weeks: number; since: string | null } {
+  const run = absenceRuns(db, studentId, groupId, now, true)[0]
+  return { weeks: run?.weeks ?? 0, since: run?.since ?? null }
 }
 
 /** Whether the group still has a class later this week. */

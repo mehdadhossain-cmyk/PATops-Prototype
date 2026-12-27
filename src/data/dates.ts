@@ -24,6 +24,9 @@ export function plusDays(date: string, n: number): string {
 const NAMES: Weekday[] = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 export const weekday = (date: string): Weekday => NAMES[noon(date).getDay()]
 
+/** Calendar days from one date to a later one. */
+export const daysBetween = (from: string, to: string): number => Math.round((noon(to).getTime() - noon(from).getTime()) / 86400000)
+
 /** Monday of the week a date falls in. */
 export const weekStart = (date: string): string => plusDays(date, -((noon(date).getDay() + 6) % 7))
 

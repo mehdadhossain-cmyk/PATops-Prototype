@@ -17,7 +17,7 @@ import { buildLeaveSeed } from '../data/seedLeave'
 import { buildTasksSeed } from '../data/seedTasks'
 import { buildAllocationSeed } from '../data/seedAllocation'
 import { can, isProfileComplete, isTop, scoreQuiz } from '../data/logic'
-import { localDate } from '../data/dates'
+import { localDate, plusDays } from '../data/dates'
 import { KPIS } from '../data/kpis'
 import { canSignOff } from '../data/sessions'
 import { RETENTION_OUTCOME_LABEL, SUPPORT_TYPE_LABEL, type KpiId, type KpiTarget, type RetentionOutcome, type RetentionResult, type RiskFactor, type RiskFlag, type SfeCase, type Escalation, type WeeklyReport, type SupportRecord, type TempCover, type TrainingSession, type AbsenceRequest, type CheckKind, type StageCase, type StageRecommendation, type StageStep } from '../data/types'
@@ -188,7 +188,7 @@ interface DbContextValue {
   addTempCover: (input: { groupId: string; coverPatId: string; fromDate: string; toDate: string; reason: string }) => void
   endTempCover: (id: string) => void
   addRiskFlag: (input: Omit<RiskFlag, 'id' | 'recordedBy' | 'clearedAt' | 'clearedReason'>) => void
-  clearRiskFlag: (id: string, reason: string) => void
+  clearRiskFlag: (id: string, reason: string, resolvedOn: string) => void
   startStage: (studentId: string, trigger: string) => void
   /** Records the letter or the meeting on the current stage. */
   updateStage: (caseId: string, patch: Partial<Pick<StageStep, 'letterSentOn' | 'posted' | 'meetingOn' | 'agreed'>>) => void
@@ -964,7 +964,11 @@ function LoadedDbProvider({ initial, children }: { initial: DbState; children: R
         }
         if (lsa.comments && lsa.comments !== prev?.comments) changes.push(`Comment: ${lsa.comments}`)
         if (changes.length === 0) return
-        const update = { id: uid('lu'), lsaId: lsa.id, at: t, by: me.id, summary: changes.join('; ') }
+        // Keep the day a late follow-up became late, so the risk has both dates.
+        const today = localDate()
+        const isLate = (l: Lsa | undefined) => !!l?.nextFollowUp && l.nextFollowUp < today && (!l.endDate || l.endDate >= today)
+        const ended = prev?.nextFollowUp && isLate(prev) && !isLate(lsa) ? { lateSince: plusDays(prev.nextFollowUp, 1) } : {}
+        const update = { id: uid('lu'), lsaId: lsa.id, at: t, by: me.id, summary: changes.join('; '), ...ended }
         mutate(
           (d) => ({ ...d, lsas: prev ? d.lsas.map((l) => (l.id === lsa.id ? lsa : l)) : [...d.lsas, lsa], lsaUpdates: [...d.lsaUpdates, update] }),
           { type: prev ? 'lsa.updated' : 'lsa.created', message: `${prev ? 'LSA updated' : 'LSA signed'}${s ? `: ${s.firstName} ${s.lastName}` : ''} (${changes.join('; ')})`, subjectUserId: patId },
@@ -1017,10 +1021,10 @@ function LoadedDbProvider({ initial, children }: { initial: DbState; children: R
         const flag: RiskFlag = { ...input, id: uid('rf'), recordedBy: me.id, clearedAt: null }
         mutate((d) => ({ ...d, riskFlags: [...d.riskFlags, flag] }), studentAudit(input.studentId, 'risk.factor', `Risk factor recorded (${f?.confidential ? 'confidential' : f?.label})`))
       },
-      clearRiskFlag: (id, reason) => {
+      clearRiskFlag: (id, reason, resolvedOn) => {
         const flag = db.riskFlags.find((x) => x.id === id)
         const f = db.riskFactors.find((x) => x.id === flag?.factorId)
-        mutate((d) => ({ ...d, riskFlags: d.riskFlags.map((x) => (x.id === id ? { ...x, clearedAt: now(), clearedReason: reason } : x)) }), studentAudit(flag?.studentId, 'risk.factor', `Risk factor cleared (${f?.confidential ? 'confidential' : f?.label})`))
+        mutate((d) => ({ ...d, riskFlags: d.riskFlags.map((x) => (x.id === id ? { ...x, clearedAt: now(), clearedReason: reason, resolvedOn } : x)) }), studentAudit(flag?.studentId, 'risk.factor', `Risk factor resolved (${f?.confidential ? 'confidential' : f?.label})`))
       },
       startStage: (studentId, trigger) => {
         if (!me || !canRunStages(me) || openCase(db, studentId)) return

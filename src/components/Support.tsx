@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { localDate, plusDays } from '../data/dates'
 import { can, fmtDate, studentName, userName, visibleStudents } from '../data/logic'
 import { canSeeConfidential, studentFactors } from '../data/risk'
+import { studentRiskDates } from '../data/riskDates'
+import { daysLabel } from './RiskDates'
 import { isReferralOverdue } from '../data/support'
 import {
   REFERRAL_DEPARTMENTS, RETENTION_OUTCOME_LABEL, SUPPORT_RECEIVED_LABEL, SUPPORT_TYPE_LABEL,
@@ -264,13 +266,18 @@ export function ResultModal({ studentId, onClose }: { studentId: string; onClose
   )
 }
 
-/** Active high-risk factors with the date each one started. Staff-recorded ones can be added and cleared here. */
+/** Open high-risk factors with the date each was identified, then the resolved ones. Staff-recorded ones can be added and resolved here. */
 export function FactorList({ studentId }: { studentId: string }) {
   const { db, me, clearRiskFlag } = useDb()
   const [adding, setAdding] = useState(false)
   const [clearing, setClearing] = useState<string | null>(null)
   const [reason, setReason] = useState('')
+  const [resolvedOn, setResolvedOn] = useState('')
+  const today = localDate()
   const factors = studentFactors(db, studentId, undefined, me)
+  const student = db.students.find((s) => s.id === studentId)
+  const resolved = student && me ? studentRiskDates(db, student, me).filter((r) => r.resolvedOn).sort((a, b) => b.resolvedOn!.localeCompare(a.resolvedOn!)) : []
+  const canResolve = (identifiedOn: string | null) => reason.trim().length >= 3 && !!resolvedOn && resolvedOn <= today && (!identifiedOn || resolvedOn >= identifiedOn)
   return (
     <div>
       {factors.length === 0 ? <p className="text-sm text-slate-500">No risk factors at the moment.</p> : (
@@ -280,14 +287,15 @@ export function FactorList({ studentId }: { studentId: string }) {
               <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <span className="font-medium">{f.factor.no ? `${f.factor.no}. ` : ''}{f.factor.label}</span>
                 <span>{f.detail}</span>
-                <span className="ml-auto text-slate-600">{f.since ? `Since ${fmtDate(f.since)}` : ''}</span>
-                {f.flagId && <button type="button" className="text-brand-600 hover:underline" onClick={() => { setClearing(f.flagId!); setReason('') }}>Clear</button>}
+                <span className="ml-auto text-slate-600">{f.identifiedOn ? `Identified ${fmtDate(f.identifiedOn)}, open ${daysLabel(f.daysOpen)}` : ''}</span>
+                {f.flagId && <button type="button" className="text-brand-600 hover:underline" onClick={() => { setClearing(f.flagId!); setReason(''); setResolvedOn(today) }}>Resolve</button>}
               </div>
               {f.flag?.action && <p className="mt-1 text-slate-700">{f.flag.action}. {f.flag.responsible && `${userName(db, f.flag.responsible)} is responsible. `}{f.flag.reviewDate && <span className={cx(f.flag.reviewDate < localDate() && 'font-medium text-rose-600')}>Review {fmtDate(f.flag.reviewDate)}</span>}</p>}
               {clearing === f.flagId && f.flagId && (
-                <form className="mt-2 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (reason.trim().length < 3) return; clearRiskFlag(f.flagId!, reason.trim()); setClearing(null) }}>
+                <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (!canResolve(f.identifiedOn)) return; clearRiskFlag(f.flagId!, reason.trim(), resolvedOn); setClearing(null) }}>
+                  <Field label="Resolved on"><Input id="factor-resolved-on" type="date" value={resolvedOn} min={f.identifiedOn ?? undefined} max={today} onChange={(e) => setResolvedOn(e.target.value)} /></Field>
                   <Input id="factor-resolution" aria-label="How it was resolved" placeholder="How was it resolved?" value={reason} onChange={(e) => setReason(e.target.value)} className="max-w-80" />
-                  <Button type="submit" disabled={reason.trim().length < 3}>Clear</Button>
+                  <Button type="submit" disabled={!canResolve(f.identifiedOn)}>Save</Button>
                   <Button type="button" variant="secondary" onClick={() => setClearing(null)}>Cancel</Button>
                 </form>
               )}
@@ -296,6 +304,20 @@ export function FactorList({ studentId }: { studentId: string }) {
         </ul>
       )}
       <Button variant="secondary" className="mt-3" data-tour="add-factor" onClick={() => setAdding(true)}>Add a risk factor</Button>
+      {resolved.length > 0 && (
+        <div className="mt-6">
+          <h3 className="mb-1 text-sm font-medium">Resolved risks</h3>
+          <ul className="divide-y divide-slate-100 text-sm" data-tour="resolved-risks">
+            {resolved.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5">
+                <span className="font-medium">{r.factor.no ? `${r.factor.no}. ` : ''}{r.factor.label}</span>
+                <span>{r.reason}</span>
+                <span className="ml-auto text-slate-600">Identified {fmtDate(r.identifiedOn)}, resolved {fmtDate(r.resolvedOn!)}, open {daysLabel(r.daysOpen)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {adding && <FactorModal studentId={studentId} onClose={() => setAdding(false)} />}
     </div>
   )
@@ -322,7 +344,7 @@ function FactorModal({ studentId, onClose }: { studentId: string; onClose: () =>
         <Field label="What will be done"><Input id="factor-action" value={action} onChange={(e) => setAction(e.target.value)} /></Field>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Person responsible"><Select value={responsible} onChange={(e) => setResponsible(e.target.value)}>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
-          <Field label="Started"><Input type="date" value={since} max={today} onChange={(e) => setSince(e.target.value)} /></Field>
+          <Field label="Identified on"><Input type="date" value={since} max={today} onChange={(e) => setSince(e.target.value)} /></Field>
           <Field label="Review on"><Input type="date" value={reviewDate} min={today} onChange={(e) => setReviewDate(e.target.value)} /></Field>
         </div>
         {!canSeeConfidential(me) && <p className="text-sm">Tell the Wellbeing team about health or personal concerns. Only they add those.</p>}

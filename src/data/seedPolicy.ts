@@ -134,3 +134,22 @@ export function addPolicySeed(before: BeforePolicy): DbState {
   for (const r of requests) if (r.decision === 'approved') db.registers = applyApproval(db, r)
   return db
 }
+
+/** Recorded risks that staff have already resolved, so the time to resolve can be shown. Only for fresh demo data. */
+export function addResolvedRisks(db: DbState): DbState {
+  const today = localDate()
+  const admin = db.users.find((u) => u.role === 'admin' && u.permissions.includes('attendance'))?.id ?? 'u-admin-1'
+  const patOf = new Map(db.groups.map((g) => [g.id, g.patId]))
+  const examples: [string, string, string][] = [
+    ['vle', 'No log-in for two weeks and no reply to two calls', 'Student logged in and completed the missed activities'],
+    ['resit_rwa', 'One resit outstanding', 'Resit submitted'],
+    ['misconduct', 'Second case this semester', 'Case closed after the academic integrity workshop'],
+  ]
+  const resolved = db.students.filter((s) => s.status === 'active').filter((_, i) => i % 29 === 7).map((s, i): DbState['riskFlags'][number] => {
+    const [factorId, note, clearedReason] = examples[i % 7 < 4 ? 0 : i % 7 < 6 ? 1 : 2]
+    const resolvedOn = plusDays(today, -(1 + (i * 5) % 30))
+    const responsible = patOf.get(s.groupId) ?? admin
+    return { id: `rr-${i + 1}`, studentId: s.id, factorId, since: plusDays(resolvedOn, -(3 + (i * 7) % 24)), note, recordedBy: admin, clearedAt: resolvedOn, resolvedOn, clearedReason, action: 'Contact the student and agree the next step', responsible, reviewDate: resolvedOn }
+  })
+  return { ...db, riskFlags: [...db.riskFlags, ...resolved] }
+}
