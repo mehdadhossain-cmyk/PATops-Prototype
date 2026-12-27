@@ -28,6 +28,9 @@ export interface Cast {
   coverPat: string
   riskStudent: string
   recoveredStudent: string
+  /** A student with one risk that staff recorded and can now resolve. */
+  resolveStudent: string
+  resolveFlag: string
   session: string
   escalateStudent: string
   weekReport: string
@@ -86,10 +89,12 @@ export function castFor(db: DbState): Cast | null {
 
   const { atRisk, recovering } = riskRows(db, admin)
   const risk = [...atRisk].sort((a, b) => b.factors.length - a.factors.length)
+  const toResolve = atRisk.map((r) => ({ id: r.student.id, flags: r.factors.filter((f) => f.flagId) }))
+    .find((r) => r.id !== risk[0]?.student.id && r.flags.length === 1 && r.flags[0].factor.id === 'vle')
   return {
     startedAt: new Date().toISOString(), pat: pat.id, lead: lead.id, admin: admin.id, manager: manager.id, richStudent, absentStudent,
     awayPat: gap?.leave.requesterId ?? '', coverGroup: group?.id ?? '', coverFrom: from, coverTo: gap?.leave.endDate ?? today, coverPat: cover?.id ?? '',
-    riskStudent: risk[0]?.student.id ?? '', recoveredStudent: recovering.find((r) => !latestResult(db, r.student.id))?.student.id ?? '',
+    riskStudent: risk[0]?.student.id ?? '', resolveStudent: toResolve?.id ?? '', resolveFlag: toResolve?.flags[0].flagId ?? '', recoveredStudent: recovering.find((r) => !latestResult(db, r.student.id))?.student.id ?? '',
     escalateStudent: riskRows(db, pat).atRisk.find((r) => r.student.id !== richStudent && r.student.id !== absentStudent && r.student.id !== risk[0]?.student.id && !db.escalations.some((e) => e.studentId === r.student.id))?.student.id ?? '',
     weekReport: visibleReports(db, lead).find((r) => canSignWeek(db, r, lead))?.id ?? '',
     stageStudent: readyForStage1(db, admin).find((r) => r.student.id !== risk[0]?.student.id && r.trigger.startsWith('Absent'))?.student.id ?? readyForStage1(db, admin)[0]?.student.id ?? '',
@@ -136,9 +141,9 @@ export const JOURNEYS: Journey[] = [
     ],
   },
   {
-    id: 'risk', title: 'Help a student at risk', who: 'PAT Admin', summary: 'Review the reasons, refer the student, add a comment, and record when a student is retained.',
+    id: 'risk', title: 'Help a student at risk', who: 'PAT Admin', summary: 'Review the reasons, refer the student, resolve a risk with its date, and record when a student is retained.',
     steps: [
-      { as: 'admin', path: () => '/at-risk', target: 'risk-table', title: 'The list builds itself', text: () => 'Any one of the 13 high-risk factors adds a student. Low attendance, two weeks absent and missed assessments are found by the system, and each one shows when it started.' },
+      { as: 'admin', path: () => '/at-risk', target: 'risk-table', title: 'The list builds itself', text: () => 'Any one of the 13 high-risk factors adds a student. Low attendance, two weeks absent and missed assessments are found by the system. Each risk shows the day it was identified and how long it has been open.' },
       {
         as: 'admin', path: (c) => `/students/${c.riskStudent}?tab=support`, target: 'refer', title: 'Refer the student', text: (c, db) => `${nameOf(db, c.riskStudent)} has several risk factors. Press Refer to a department, add the person responsible, a date and the reason, then save.`,
         done: (db, c) => db.supportRecords.some((r) => r.studentId === c.riskStudent && r.type === 'referral' && r.createdAt >= c.startedAt),
@@ -148,9 +153,14 @@ export const JOURNEYS: Journey[] = [
         done: (db, c) => db.riskNotes.some((n) => n.studentId === c.riskStudent && n.at >= c.startedAt),
       },
       {
+        as: 'admin', path: (c) => `/students/${c.resolveStudent}?tab=risk`, target: 'recorded-risk', title: 'Resolve a risk', text: (c, db) => `${nameOf(db, c.resolveStudent)} is using the online system again. Press Resolve, check the resolution date, say how it was resolved and save.`,
+        done: (db, c) => db.riskFlags.some((f) => f.id === c.resolveFlag && f.clearedAt),
+      },
+      {
         as: 'admin', path: (c) => `/students/${c.recoveredStudent}?tab=risk`, target: 'record-result', title: 'Record a good result', text: (c, db) => `${nameOf(db, c.recoveredStudent)} is attending again. Press Record result, choose Retained and give the reason.`,
         done: (db, c) => db.retentionResults.some((r) => r.studentId === c.recoveredStudent && r.recordedAt >= c.startedAt),
       },
+      { as: 'admin', path: () => '/at-risk?tab=dates', target: 'resolve-times', title: 'How long risks take to resolve', text: () => 'Every open and resolved risk is counted here, with the average days to resolve each type. The list below shows both dates, and can be filtered by either one.' },
       { as: 'admin', path: () => '/support', target: 'support-stats', title: 'Results can be counted', text: () => 'Open and overdue referrals and students retained are counted here and on the KPI dashboard.' },
     ],
   },

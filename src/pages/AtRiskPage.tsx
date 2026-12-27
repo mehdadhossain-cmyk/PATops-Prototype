@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Sparkline } from '../components/AttendanceChart'
 import { AttendanceValue, StageBadge } from '../components/Risk'
 import { WellbeingBadge } from '../components/Wellbeing'
@@ -20,7 +20,9 @@ const PAGE = 50
 
 export function AtRiskPage() {
   const { db, me } = useDb()
-  const [tab, setTab] = useState<Tab>('risk')
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = params.get('tab') === 'dates' ? 'dates' : params.get('tab') === 'recovering' ? 'recovering' : 'risk'
+  const setTab = (t: Tab) => setParams(t === 'risk' ? {} : { tab: t }, { replace: true })
   const [q, setQ] = useState('')
   const [campus, setCampus] = useState('')
   const [intake, setIntake] = useState('')

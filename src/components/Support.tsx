@@ -283,7 +283,7 @@ export function FactorList({ studentId }: { studentId: string }) {
       {factors.length === 0 ? <p className="text-sm text-slate-500">No risk factors at the moment.</p> : (
         <ul className="divide-y divide-slate-100 text-sm" data-tour="factor-list">
           {factors.map((f) => (
-            <li key={f.flagId ?? f.factor.id} className="py-2.5">
+            <li key={f.flagId ?? f.factor.id} className="py-2.5" data-tour={f.flagId ? 'recorded-risk' : undefined}>
               <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <span className="font-medium">{f.factor.no ? `${f.factor.no}. ` : ''}{f.factor.label}</span>
                 <span>{f.detail}</span>

@@ -365,7 +365,7 @@ Open **Guided journeys** from the sign-in page or the header. Each one signs in 
 | See everything about one student | PAT | Summary, support, everything by date, full report as PDF or Excel |
 | Contact an absent student on time | PAT | The daily contact list, and how a saved contact completes it |
 | Arrange cover when a PAT is away | PAT Lead, then the covering PAT | Late contacts, leave without cover, access for set dates |
-| Help a student at risk | PAT Admin | Risk factors with dates, referral, PAT Admin comment, retention result |
+| Help a student at risk | PAT Admin | Risk factors with dates, referral, PAT Admin comment, resolving a risk, retention result, time to resolve |
 | Check KPIs and change a target | PAT Manager | Results against the official targets, PAT Leads side by side, target history |
 | Sign off a training session | PAT Admin, then PAT | Attendance, sign-off, reminders |
 | Escalate a concern and sign off the week | PAT, PAT Lead, then PAT Manager | Escalation and decision, weekly sign-off, saved reports, targets for each lead |
